@@ -94,7 +94,7 @@ test('start, accounts, docs, workspace and chat (AC-B1 smoke)', async ({ page })
   await page.keyboard.press('Escape')
   const state = page.getByLabel('Workspace state')
   await expect(page.getByText('No ticket on this workspace')).toBeVisible()
-  // Docs / Git / Setup are folded; Git still names the branch.
+  // The panel keeps State, Ticket, Docs and Git; Git names the branch.
   await expect(page.getByTestId('details-git')).toContainText('feat/tribe-2/smoke-feature')
   await pick(page, state, 'In review')
   await expect(page.locator('main header').getByTestId('lifecycle-badge')).toHaveText('In review')
@@ -314,8 +314,8 @@ test('edit a workspace: turn a free chat into Planning and fill Iteration / Modu
 
   await expect(dialog).toBeHidden()
   await expect(page.locator('main header').getByText('Planning', { exact: true })).toBeVisible()
-  await expect(page.getByText('i-17', { exact: true })).toBeVisible()
-  await expect(page.getByText('frontend/modules/i-17/invoice', { exact: true })).toBeVisible()
+  // Doc paths that do not exist yet are one line, not rows; the workflow values are no longer listed in the panel.
+  await expect(page.getByTestId('docs-not-created')).toBeVisible()
   await page.screenshot({ path: 'test-results/screens/workspace-edited.png' })
 })
 

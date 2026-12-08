@@ -126,37 +126,32 @@ function SourceLink({ task }: { task: Task }) {
   )
 }
 
-/** The link to the ticket in Helix, with its actions (Break down, Update Helix) in a "⋯" menu beside it. */
+/** The link to the ticket in Helix, with a copy button and its actions (Break down, Update Helix) in a "⋯" menu. */
 function SourceRow({ task }: { task: Task }) {
   if (!task.externalUrl) return null
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1" data-testid="ticket-link">
       <div className="min-w-0 flex-1">
         <SourceLink task={task} />
       </div>
+      <CopyButton value={task.externalUrl} label="ticket link" />
       <TicketMenu ticket={{ source: task.source, key: task.externalId, url: task.externalUrl, kind: task.kind }} showOpen={false} />
     </div>
   )
 }
 
-function TaskDetails({ workspace }: { workspace: Workspace }) {
+/** What this workspace is (free chat or a workflow) and the ticket it is for. */
+function TicketDetails({ workspace }: { workspace: Workspace }) {
   const workflow = useWorkflow(workspace.workflowId)
   const task = useWorkspaceTask(workspace.id)
-  if (!workspace.workflowId) {
-    return (
-      <div className="space-y-1.5">
-        <div className="text-sm text-foreground/80">Free chat</div>
-        {task && <SourceRow task={task} />}
-      </div>
-    )
-  }
   return (
-    <div className="space-y-1.5" title="Claude gets these in every chat of this workspace">
-      {task && <SourceRow task={task} />}
-      <div className="mb-1 text-sm font-medium text-info">{workflow?.name ?? 'Workflow'}</div>
-      {(workflow?.fields ?? []).map((f) => (
-        <DetailRow key={f.key} label={f.label} value={workspace.values[f.key] ?? ''} />
-      ))}
+    <div className="space-y-1.5">
+      {workspace.workflowId ? (
+        <div className="text-sm font-medium text-info">{workflow?.name ?? 'Workflow'}</div>
+      ) : (
+        <div className="text-sm text-foreground/80">Free chat</div>
+      )}
+      {task ? <SourceRow task={task} /> : <div className="text-xs text-muted-foreground">No Helix ticket on this workspace.</div>}
     </div>
   )
 }
@@ -182,33 +177,27 @@ function DocLocations({ workspace, onEdit }: { workspace: Workspace; onEdit: () 
   if (!settings.docsRoot) return <div className="text-xs text-muted-foreground">Set a docs root in Settings → General to see doc paths.</div>
   if (settings.docPaths.length === 0) return <div className="text-xs text-muted-foreground">No doc paths yet. Add them in Settings → General.</div>
   const root = settings.docsRoot.replace(/\/+$/, '')
+  const entries = settings.docPaths.map((p) => {
+    const r = resolveDocPath(p, workspace, workflow)
+    const canOpen = r.missing.length === 0 && r.path.endsWith('.md')
+    return { p, r, canOpen, created: canOpen && files?.has(r.path) }
+  })
+  // Only the docs that exist are listed (so you can open them); the rest is one line. While the tree loads, show all.
+  const shown = entries.filter((e) => (files ? e.created : true))
+  const hidden = files ? entries.filter((e) => !e.created) : []
+  const unresolved = hidden.some((e) => e.r.missing.length > 0)
   return (
     <div className="space-y-1.5">
-      {settings.docPaths.map((p) => {
-        const r = resolveDocPath(p, workspace, workflow)
-        const full = `${root}/${r.path}`
-        const canOpen = r.missing.length === 0 && r.path.endsWith('.md')
-        const created = canOpen && files?.has(r.path)
+      {shown.map(({ p, r, created }) => {
         const href = routePath({ name: 'docs', path: r.path })
         return (
           <DetailRow
             key={p.label}
             label={p.label}
             value={r.path}
-            copy={full}
-            created={created ? true : canOpen && files ? false : undefined}
-            note={
-              r.missing.length ? (
-                <>
-                  Not set: {r.missing.map((m) => `{${m}}`).join(', ')} ·{' '}
-                  <button type="button" onClick={onEdit} className="underline underline-offset-2 hover:text-foreground">
-                    Fill in
-                  </button>
-                </>
-              ) : undefined
-            }
+            copy={`${root}/${r.path}`}
             open={
-              canOpen && created !== false ? (
+              created ? (
                 <>
                   <button
                     type="button"
@@ -235,6 +224,19 @@ function DocLocations({ workspace, onEdit }: { workspace: Workspace; onEdit: () 
           />
         )
       })}
+      {hidden.length > 0 && (
+        <div className="text-xs text-muted-foreground" data-testid="docs-not-created">
+          Not created yet: {hidden.map((e) => e.p.label).join(', ')}
+          {unresolved && (
+            <>
+              {' '}·{' '}
+              <button type="button" onClick={onEdit} className="underline underline-offset-2 hover:text-foreground">
+                Fill in the workspace values
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -353,9 +355,9 @@ function LifecycleControl({ workspace, onChange }: { workspace: Workspace; onCha
 }
 
 /**
- * Right panel. What you act on comes first (state, task); what you look up sits folded below
- * (docs, git, setup), with its one-line summary. Archive is last, or right under the state once
- * the work is finished.
+ * Right panel, kept to what you use: the state, the Helix ticket (copyable), the docs of this work
+ * (openable), git, and archive. Setup only shows while it runs or after it failed.
+ * Archive is last, or right under the state once the work is finished.
  */
 function DetailsPanel({ workspace, onEdit, onChange }: { workspace: Workspace; onEdit: () => void; onChange: (ws: Workspace) => void }) {
   const finished = isFinished(workspace.lifecycle) && !workspace.archivedAt
@@ -371,7 +373,7 @@ function DetailsPanel({ workspace, onEdit, onChange }: { workspace: Workspace; o
         )}
       </DetailsSection>
       <DetailsSection
-        title={workspace.workflowId ? 'Task' : 'Type'}
+        title="Ticket"
         action={
           !workspace.archivedAt && (
             <button
@@ -386,12 +388,12 @@ function DetailsPanel({ workspace, onEdit, onChange }: { workspace: Workspace; o
           )
         }
       >
-        <TaskDetails workspace={workspace} />
+        <TicketDetails workspace={workspace} />
       </DetailsSection>
-      <DetailsSection id="docs" title="Docs" defaultOpen={Boolean(workspace.workflowId)}>
+      <DetailsSection id="docs" title="Docs">
         <DocLocations workspace={workspace} onEdit={onEdit} />
       </DetailsSection>
-      <DetailsSection id="git" title="Git" defaultOpen={false} summary={workspace.branch}>
+      <DetailsSection id="git" title="Git" summary={workspace.branch}>
         <div className="space-y-1">
           <div className="text-xs text-muted-foreground">Branch · from {workspace.base}</div>
           <CopyLine value={workspace.branch} />
@@ -401,8 +403,8 @@ function DetailsPanel({ workspace, onEdit, onChange }: { workspace: Workspace; o
           <CopyLine value={workspace.worktreePath} />
         </div>
       </DetailsSection>
-      {workspace.setupStatus !== 'skipped' && (
-        <DetailsSection id="setup" title="Setup" defaultOpen={workspace.setupStatus !== 'done'} summary={workspace.setupStatus}>
+      {workspace.setupStatus !== 'skipped' && workspace.setupStatus !== 'done' && (
+        <DetailsSection id="setup" title="Setup" summary={workspace.setupStatus}>
           <SetupLog workspace={workspace} />
         </DetailsSection>
       )}
