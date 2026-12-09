@@ -16,9 +16,9 @@ export function registerAccountRoutes(app: Hono, db: Db, catalogs: ModelCatalogs
   const logins = new ClaudeLoginManager(db)
   // Sign in a new Claude account (managed folder under ~/.nakoda/accounts).
   app.post(`${API.accounts}/login`, async (c) => {
-    const body = z.object({ label: z.string().min(1) }).safeParse(await c.req.json())
+    const body = z.object({ label: z.string().min(1), agent: AgentId.default('claude') }).safeParse(await c.req.json())
     if (!body.success) throw new UserError('invalid_label', 'Give the account a label')
-    return c.json(logins.start(body.data.label), 201)
+    return c.json(logins.start(body.data.label, body.data.agent), 201)
   })
   app.get(`${API.accounts}/login/:id`, (c) => c.json(logins.view(c.req.param('id'))))
   app.post(`${API.accounts}/login/:id/code`, async (c) => {

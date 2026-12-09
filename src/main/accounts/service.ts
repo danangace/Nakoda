@@ -4,10 +4,14 @@ import { UserError } from '../errors'
 import { nowIso } from '../paths'
 import type { Db } from '../sqlite/db'
 import { type StatusResult, claudeStatus } from './claude/status'
+import { codexStatus } from './codex/status'
 
-/** One provider per agent (Codex-ready seam). V1 registers Claude only. */
+/** One provider per agent. */
 export type AccountProvider = { status: (configDir: string) => Promise<StatusResult> }
-export const providers: Partial<Record<AgentId, AccountProvider>> = { claude: { status: (dir) => claudeStatus(dir) } }
+export const providers: Partial<Record<AgentId, AccountProvider>> = {
+  claude: { status: (dir) => claudeStatus(dir) },
+  codex: { status: (dir) => codexStatus(dir) },
+}
 
 type AccountRow = {
   id: string

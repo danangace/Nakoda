@@ -48,7 +48,7 @@ describe('removeAccount', () => {
     const a = insertAccount(db, { agent: 'claude', label: 'x', kind: 'managed', configDir: dir })
     const logout = vi.fn().mockResolvedValue(undefined)
     await removeAccount(db, a.id, logout)
-    expect(logout).toHaveBeenCalledWith(dir)
+    expect(logout).toHaveBeenCalledWith('claude', dir)
     expect(existsSync(dir)).toBe(false)
   })
 

@@ -65,6 +65,7 @@ export const LoginView = z.object({
   state: z.enum(['starting', 'waiting_for_user', 'done', 'failed', 'cancelled']),
   link: z.string().nullable(),
   codePrompt: z.boolean(),
+  deviceCode: z.string().nullable().default(null),
   account: Account.nullable(),
   error: z.string().nullable(),
 })
@@ -193,7 +194,7 @@ export const api = {
     if (refresh) params.set('refresh', '1')
     return request('GET', `/api/connectors/${id}/tickets?${params}`, ExternalPage)
   },
-  startLogin: (label: string) => request('POST', `${API.accounts}/login`, LoginView, { label }),
+  startLogin: (label: string, agent: AgentId = 'claude') => request('POST', `${API.accounts}/login`, LoginView, { label, agent }),
   getLogin: (id: string) => request('GET', `${API.accounts}/login/${id}`, LoginView),
   submitLoginCode: (id: string, code: string) => request('POST', `${API.accounts}/login/${id}/code`, LoginView, { code }),
   cancelLogin: (id: string) => request('DELETE', `${API.accounts}/login/${id}`, LoginView),

@@ -32,3 +32,23 @@ export function claudeEnv(configDir: string, base: NodeJS.ProcessEnv = process.e
   if (!isDefaultClaudeDir(configDir, home)) env.CLAUDE_CONFIG_DIR = configDir
   return env
 }
+
+/** The default Codex folder; like Claude's, it is run without the override variable. */
+export function isDefaultCodexDir(configDir: string, home = homedir()): boolean {
+  return resolve(configDir) === join(home, '.codex')
+}
+
+/**
+ * Environment for any Codex process Nakoda starts: CODEX_HOME points at the account's folder and
+ * OpenAI API-key variables are removed, so the ChatGPT login is used and not a billed API key.
+ */
+export function codexEnv(configDir: string, base: NodeJS.ProcessEnv = process.env, home = homedir()): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(base)) {
+    if (value !== undefined && key !== 'CODEX_HOME' && key !== 'OPENAI_API_KEY' && key !== 'CODEX_API_KEY' && key !== 'CODEX_ACCESS_TOKEN') {
+      env[key] = value
+    }
+  }
+  if (!isDefaultCodexDir(configDir, home)) env.CODEX_HOME = configDir
+  return env
+}

@@ -123,10 +123,10 @@ function AccountRow({ account, onChange, onError }: { account: Account; onChange
   )
 }
 
-/** Providers shown in the picker. Only Claude has an adapter today; the rest are listed but disabled. */
+/** Providers shown in the picker. Claude and Codex have sign-in today; the rest are listed but disabled. */
 const PROVIDERS = [
   { value: 'claude', label: 'Claude', ready: true },
-  { value: 'codex', label: 'Codex', ready: false },
+  { value: 'codex', label: 'Codex', ready: true },
   { value: 'copilot', label: 'Copilot', ready: false },
   { value: 'gemini', label: 'Gemini', ready: false },
 ]
@@ -139,6 +139,8 @@ export function AccountSettings() {
   const [error, setError] = useState<string | null>(null)
   const [provider, setProvider] = useState('claude')
   const onError = (e: unknown) => setError(errorText(e))
+  const shownAccounts = accounts.filter((a) => a.agent === provider)
+  const shownFound = found.filter((f) => f.agent === provider)
 
   const load = useCallback(() => {
     setError(null)
@@ -155,11 +157,11 @@ export function AccountSettings() {
         <Select aria-label="Provider" className="w-56" value={provider} onValueChange={(v) => v && setProvider(v)} options={PROVIDER_OPTIONS} />
       </Field>
       {error && <Notice tone="error">{error}</Notice>}
-      {found.length > 0 && (
+      {shownFound.length > 0 && (
         <div className="space-y-2">
           <div className="text-xs font-semibold text-muted-foreground/80">Found existing logins</div>
           <ul className="space-y-1">
-            {found.map((f) => (
+            {shownFound.map((f) => (
               <li key={f.configDir} className="flex items-center justify-between rounded-md bg-card px-3 py-1.5 text-sm">
                 <span className="text-foreground/80">{f.configDir}</span>
                 <Button variant="secondary" onClick={() => api.attachAccount(f.agent, f.configDir).then(load, onError)}>Attach</Button>
@@ -170,17 +172,17 @@ export function AccountSettings() {
       )}
       <div className="space-y-2">
         <div className="text-xs font-semibold text-muted-foreground/80">Accounts</div>
-        {accounts.length === 0 ? (
+        {shownAccounts.length === 0 ? (
           <p className="text-sm text-muted-foreground">No account yet. Attach a login above or sign in a new account.</p>
         ) : (
           <ul className="space-y-1.5">
-            {accounts.map((a) => (
+            {shownAccounts.map((a) => (
               <AccountRow key={a.id} account={a} onChange={load} onError={onError} />
             ))}
           </ul>
         )}
       </div>
-      <ClaudeSignIn onDone={load} />
+      <ClaudeSignIn key={provider} agent={provider === 'codex' ? 'codex' : 'claude'} onDone={load} />
     </Card>
   )
 }

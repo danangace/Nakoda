@@ -1,5 +1,6 @@
 import { Copy, ExternalLink } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import type { AgentId } from '../../../shared/schemas'
 import { type LoginView, api } from '../../api/nakoda'
 import { errorText } from '../../lib/errors'
 import { Button } from '@/components/ui/button'
@@ -8,8 +9,11 @@ import { Input } from '@/components/ui/input'
 
 const ACTIVE = new Set(['starting', 'waiting_for_user'])
 
-/** Sign in a new Claude account (claude.ai subscription) without leaving Nakoda. */
-export function ClaudeSignIn({ onDone }: { onDone: () => void }) {
+const NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex' }
+
+/** Sign in a new Claude (claude.ai) or Codex (ChatGPT) account without leaving Nakoda. */
+export function ClaudeSignIn({ agent = 'claude', onDone }: { agent?: AgentId; onDone: () => void }) {
+  const name = NAMES[agent] ?? agent
   const [label, setLabel] = useState('')
   const [code, setCode] = useState('')
   const [login, setLogin] = useState<LoginView | null>(null)
@@ -29,7 +33,7 @@ export function ClaudeSignIn({ onDone }: { onDone: () => void }) {
 
   const start = () => {
     setError(null)
-    api.startLogin(label.trim()).then(setLogin, (e: unknown) => setError(errorText(e)))
+    api.startLogin(label.trim(), agent).then(setLogin, (e: unknown) => setError(errorText(e)))
   }
   const sendCode = () => {
     if (!login) return
@@ -44,7 +48,7 @@ export function ClaudeSignIn({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="space-y-3 rounded-md border border-dashed border-input p-3">
-      <div className="text-sm font-semibold text-foreground">Sign in a new Claude account</div>
+      <div className="text-sm font-semibold text-foreground">Sign in a new {name} account</div>
       {error && <Notice tone="error">{error}</Notice>}
       {!login && (
         <div className="flex items-end gap-2">
@@ -56,13 +60,24 @@ export function ClaudeSignIn({ onDone }: { onDone: () => void }) {
           </Button>
         </div>
       )}
-      {login?.state === 'starting' && <Notice tone="info">Starting Claude sign-in…</Notice>}
+      {login?.state === 'starting' && <Notice tone="info">Starting {name} sign-in…</Notice>}
       {login?.state === 'waiting_for_user' && (
         <div className="space-y-3">
           <Notice tone="info">
-            A browser tab should open. If not, open the link below, sign in with your Claude subscription, and paste the code
-            if the page shows one.
+            {agent === 'codex'
+              ? 'Open the link below, sign in with your ChatGPT account and enter the one-time code shown here. This page continues by itself.'
+              : 'A browser tab should open. If not, open the link below, sign in with your Claude subscription, and paste the code if the page shows one.'}
           </Notice>
+          {login.deviceCode && (
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-lg font-semibold tracking-wider text-foreground" data-testid="device-code">
+                {login.deviceCode}
+              </span>
+              <Button variant="ghost" onClick={() => void navigator.clipboard.writeText(login.deviceCode ?? '')}>
+                <Copy size={14} /> Copy code
+              </Button>
+            </div>
+          )}
           {login.link && (
             <div className="flex gap-2">
               <Button variant="secondary" onClick={() => window.open(login.link ?? '', '_blank', 'noopener')}>
@@ -73,14 +88,14 @@ export function ClaudeSignIn({ onDone }: { onDone: () => void }) {
               </Button>
             </div>
           )}
-          <div className="flex items-end gap-2">
+          {agent !== 'codex' && <div className="flex items-end gap-2">
             <Field label="Code from the sign-in page">
               <Input value={code} onChange={(e) => setCode(e.target.value)} />
             </Field>
             <Button variant="secondary" disabled={!code.trim()} onClick={sendCode}>
               Send code
             </Button>
-          </div>
+          </div>}
           <Button variant="ghost" onClick={reset}>
             Cancel
           </Button>
