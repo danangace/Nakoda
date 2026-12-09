@@ -128,7 +128,7 @@ export type WorkspaceStatus = z.infer<typeof WorkspaceStatus>
 
 /**
  * Where the work stands, as opposed to what the agent is doing right now (WorkspaceStatus).
- * Follows the assigned ticket's board column unless set by hand.
+ * Is the assigned ticket's board column; set by hand only on a workspace without a ticket.
  */
 export const LIFECYCLES = ['planning', 'in_progress', 'in_review', 'done', 'dropped'] as const
 export const Lifecycle = z.enum(LIFECYCLES)
@@ -145,8 +145,8 @@ export const LIFECYCLE_LABEL: Record<Lifecycle, string> = {
 /** Nothing left to do here: the worktree can go. */
 export const isFinished = (l: Lifecycle | null): boolean => l === 'done' || l === 'dropped'
 
-/** `lifecycle: null` hands the state back to the assigned ticket. */
-export const LifecycleInput = z.object({ lifecycle: Lifecycle.nullable() })
+/** With a ticket this moves it to the matching board column; without one it is kept on the workspace. */
+export const LifecycleInput = z.object({ lifecycle: Lifecycle })
 export type LifecycleInput = z.infer<typeof LifecycleInput>
 
 /** Field types a workflow can ask for (D-16). */

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { DEFECT_WORKFLOW_ID, branchPrefixFor } from '../../shared/branch'
 import { type AgentId, type Lifecycle, LifecycleInput, type Workspace, WorkspaceInput, type WorkspaceStatus, WorkspaceUpdate } from '../../shared/schemas'
 import type { BoardColumn } from '../../shared/tasks'
+import { moveTask } from '../tasks/service'
 import { getWorkflow, resolveValues } from '../workflows/service'
 import { UserError } from '../errors'
 import { expandHome, nowIso } from '../paths'
@@ -44,14 +45,20 @@ function lastAgent(db: Db, workspaceId: string): Workspace['agent'] {
 }
 
 const COLUMN_LIFECYCLE: Record<BoardColumn, Lifecycle> = { backlog: 'planning', in_progress: 'in_progress', review: 'in_review', done: 'done' }
+const LIFECYCLE_COLUMN: Partial<Record<Lifecycle, BoardColumn>> = { planning: 'backlog', in_progress: 'in_progress', in_review: 'review', done: 'done' }
 
-/** Chosen by hand wins; otherwise the board column of the ticket worked on last, if any. */
-function lifecycleOf(db: Db, r: WorkspaceRow): Pick<Workspace, 'lifecycle' | 'lifecycleSource'> {
-  if (r.lifecycle) return { lifecycle: r.lifecycle, lifecycleSource: 'manual' }
-  const task = db.prepare('SELECT board_column FROM tasks WHERE workspace_id = ? ORDER BY updated_at DESC LIMIT 1').get(r.id) as
-    | { board_column: BoardColumn }
+/** The ticket worked on last: the one whose column is this workspace's state. */
+function currentTask(db: Db, workspaceId: string): { id: string; board_column: BoardColumn } | undefined {
+  return db.prepare('SELECT id, board_column FROM tasks WHERE workspace_id = ? ORDER BY updated_at DESC LIMIT 1').get(workspaceId) as
+    | { id: string; board_column: BoardColumn }
     | undefined
-  return task ? { lifecycle: COLUMN_LIFECYCLE[task.board_column], lifecycleSource: 'task' } : { lifecycle: null, lifecycleSource: null }
+}
+
+/** With a ticket, the state is the ticket's board column. Without one, it is what you set by hand (or nothing). */
+function lifecycleOf(db: Db, r: WorkspaceRow): Pick<Workspace, 'lifecycle' | 'lifecycleSource'> {
+  const task = currentTask(db, r.id)
+  if (task) return { lifecycle: COLUMN_LIFECYCLE[task.board_column], lifecycleSource: 'task' }
+  return r.lifecycle ? { lifecycle: r.lifecycle, lifecycleSource: 'manual' } : { lifecycle: null, lifecycleSource: null }
 }
 
 const toWorkspace = (db: Db, r: WorkspaceRow, status: StatusLookup, agent: Workspace['agent'] = null): Workspace => ({
@@ -186,12 +193,23 @@ export function updateWorkspace(db: Db, id: string, input: unknown, status: Stat
   return getWorkspace(db, id, status)
 }
 
-/** Say where the work stands, or `null` to follow the assigned ticket again. */
+/**
+ * Say where the work stands. With a ticket, this moves the ticket to the matching board column (so the
+ * board and the workspace never disagree); without one, it is kept on the workspace.
+ */
 export function setLifecycle(db: Db, id: string, input: unknown, status: StatusLookup = idle): Workspace {
   const ws = getWorkspace(db, id)
   if (ws.archivedAt) throw new UserError('workspace_archived', 'This workspace is archived', 409)
   const parsed = LifecycleInput.safeParse(input)
   if (!parsed.success) throw new UserError('invalid_lifecycle', 'Pick planning, in progress, in review, done or dropped')
-  db.prepare('UPDATE workspaces SET lifecycle = ? WHERE id = ?').run(parsed.data.lifecycle, id)
+  const task = currentTask(db, id)
+  if (task) {
+    const column = LIFECYCLE_COLUMN[parsed.data.lifecycle]
+    if (!column) throw new UserError('invalid_lifecycle', 'A workspace with a ticket follows its board column; archive the workspace to drop it', 409)
+    moveTask(db, task.id, column)
+    db.prepare('UPDATE workspaces SET lifecycle = NULL WHERE id = ?').run(id)
+  } else {
+    db.prepare('UPDATE workspaces SET lifecycle = ? WHERE id = ?').run(parsed.data.lifecycle, id)
+  }
   return getWorkspace(db, id, status)
 }

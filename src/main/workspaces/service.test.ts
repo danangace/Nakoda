@@ -59,15 +59,24 @@ describe('lifecycle', () => {
     expect(listWorkspaces(db).find((w) => w.id === ws.id)).toMatchObject({ lifecycle: 'done', lifecycleSource: 'task' })
   })
 
-  it('what you set wins over the ticket, and null hands it back', async () => {
+  it('changing the state of a workspace with a ticket moves the ticket on the board, and back', async () => {
     const { db, repoId } = await setup()
     const ws = await createWorkspace(db, { repoId, name: 'manual' })
     link(db, 'a', ws.id, 'in_progress', '2026-11-01T00:00:00Z')
-    expect(setLifecycle(db, ws.id, { lifecycle: 'dropped' })).toMatchObject({ lifecycle: 'dropped', lifecycleSource: 'manual' })
-    // The ticket moving on does not undo your choice.
-    db.prepare("UPDATE tasks SET board_column = 'review' WHERE id = 'a'").run()
-    expect(getWorkspace(db, ws.id)).toMatchObject({ lifecycle: 'dropped', lifecycleSource: 'manual' })
-    expect(setLifecycle(db, ws.id, { lifecycle: null })).toMatchObject({ lifecycle: 'in_review', lifecycleSource: 'task' })
+    expect(setLifecycle(db, ws.id, { lifecycle: 'in_review' })).toMatchObject({ lifecycle: 'in_review', lifecycleSource: 'task' })
+    expect(db.prepare("SELECT board_column FROM tasks WHERE id = 'a'").get()).toMatchObject({ board_column: 'review' })
+    // Moving the ticket on the board shows up on the workspace.
+    db.prepare("UPDATE tasks SET board_column = 'done', updated_at = '2026-11-05T00:00:00Z' WHERE id = 'a'").run()
+    expect(getWorkspace(db, ws.id)).toMatchObject({ lifecycle: 'done', lifecycleSource: 'task' })
+  })
+
+  it('a workspace with a ticket cannot be set to dropped; one without keeps what you set', async () => {
+    const { db, repoId } = await setup()
+    const withTicket = await createWorkspace(db, { repoId, name: 'with-ticket' })
+    link(db, 'a', withTicket.id, 'in_progress', '2026-11-01T00:00:00Z')
+    expect(() => setLifecycle(db, withTicket.id, { lifecycle: 'dropped' })).toThrow(/board column/)
+    const plain = await createWorkspace(db, { repoId, name: 'plain-2' })
+    expect(setLifecycle(db, plain.id, { lifecycle: 'dropped' })).toMatchObject({ lifecycle: 'dropped', lifecycleSource: 'manual' })
   })
 
   it('rejects a value that is not a state and an archived workspace', async () => {

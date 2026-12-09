@@ -326,28 +326,27 @@ function CopyLine({ value }: { value: string }) {
   )
 }
 
-const FOLLOW_TICKET = 'follow-ticket'
-
-/** Where the work stands. Follows the assigned ticket unless you pick a state. */
+/**
+ * Where the work stands. With a ticket it is the ticket's board column: changing it here moves the
+ * ticket on the board too. Without a ticket it is just a mark you set.
+ */
 function LifecycleControl({ workspace, onChange }: { workspace: Workspace; onChange: (ws: Workspace) => void }) {
   const reload = useWorkspaces((s) => s.load)
   const [error, setError] = useState<string | null>(null)
-  const manual = workspace.lifecycleSource === 'manual'
-  const options = [
-    { value: FOLLOW_TICKET, label: workspace.lifecycleSource === 'task' && workspace.lifecycle ? `Follow ticket (${LIFECYCLE_LABEL[workspace.lifecycle]})` : 'Follow ticket' },
-    ...LIFECYCLES.map((l) => ({ value: l, label: LIFECYCLE_LABEL[l] })),
-  ]
+  const hasTicket = workspace.lifecycleSource === 'task'
+  // A ticket has no "dropped" column; archive the workspace instead.
+  const options = LIFECYCLES.filter((l) => !(hasTicket && l === 'dropped')).map((l) => ({ value: l, label: LIFECYCLE_LABEL[l] }))
   const choose = (value: string) => {
     setError(null)
-    const lifecycle = value === FOLLOW_TICKET ? null : (value as Lifecycle)
-    api.setWorkspaceLifecycle(workspace.id, lifecycle).then(
+    api.setWorkspaceLifecycle(workspace.id, value as Lifecycle).then(
       (ws) => (onChange(ws), void reload()),
       (e: unknown) => setError(errorText(e)),
     )
   }
   return (
     <div className="space-y-1.5">
-      <Select aria-label="Workspace state" value={manual ? (workspace.lifecycle ?? FOLLOW_TICKET) : FOLLOW_TICKET} onValueChange={choose} options={options} disabled={Boolean(workspace.archivedAt)} />
+      <Select aria-label="Workspace state" value={workspace.lifecycle ?? ''} onValueChange={choose} options={options} placeholder="Not set" disabled={Boolean(workspace.archivedAt)} />
+      {hasTicket && <div className="text-xs text-muted-foreground">Same as the ticket's column on the board; changing it moves the ticket.</div>}
       {workspace.lifecycleSource === null && <div className="text-xs text-muted-foreground">No ticket on this workspace. Pick a state to mark it.</div>}
       {error && <Notice tone="error">{error}</Notice>}
     </div>

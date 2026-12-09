@@ -111,10 +111,6 @@ test('start, accounts, docs, workspace and chat (AC-B1 smoke)', async ({ page })
   await expect(page.getByTestId('workspace-row-smoke-feature')).toHaveCount(0)
   await page.getByTestId('toggle-finished').click()
   await expect(page.getByTestId('workspace-row-smoke-feature')).toBeVisible()
-  // Back to following the ticket.
-  await page.getByTestId('workspace-row-smoke-feature').click()
-  await pick(page, page.getByLabel('Workspace state'), 'Follow ticket')
-  await expect(page.getByTestId('workspace-row-smoke-feature').getByTestId('lifecycle-badge')).toHaveCount(0)
 })
 
 test('Add a project by browsing to a folder, then edit its settings (AC-P1)', async ({ page }) => {
