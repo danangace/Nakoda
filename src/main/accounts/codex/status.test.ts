@@ -15,6 +15,10 @@ describe('parseCodexStatus', () => {
 })
 
 describe('codexStatus', () => {
+  it('reads the answer from stderr', async () => {
+    const out = await codexStatus('/tmp/x', () => Promise.resolve({ stdout: '', stderr: 'Logged in using ChatGPT\n' }))
+    expect(out.loginStatus).toBe('logged_in')
+  })
   it('treats a non-zero exit with text as logged out, and a missing CLI as an error', async () => {
     const out = await codexStatus('/tmp/x', () => Promise.reject(Object.assign(new Error('x'), { stdout: '', stderr: 'Not logged in' })))
     expect(out.loginStatus).toBe('logged_out')

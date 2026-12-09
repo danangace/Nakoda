@@ -13,7 +13,7 @@ export type Runner = (
   file: string,
   args: string[],
   options: { env: Record<string, string>; timeout: number },
-) => Promise<{ stdout: string }>
+) => Promise<{ stdout: string; stderr?: string }>
 
 /** `claude auth status --json` for one config folder (verified in Spike - Login S1). */
 export async function claudeStatus(configDir: string, run: Runner = execFileAsync): Promise<StatusResult> {
