@@ -6,6 +6,7 @@ import { UserError } from '../errors'
 import { nowIso } from '../paths'
 import type { Db } from '../sqlite/db'
 import { getRepo, getSettings } from '../settings/store'
+import { workspaceTicket } from '../tasks/service'
 import { getWorkspace } from '../workspaces/service'
 import { getWorkflow } from '../workflows/service'
 import { workspaceContext } from './context'
@@ -160,6 +161,7 @@ export class ChatService {
         getRepo(this.db, ws.repoId),
         getSettings(this.db),
         ws.workflowId ? getWorkflow(this.db, ws.workflowId) : null,
+        workspaceTicket(this.db, ws.id),
       ),
       onEvent: (event) => this.onAdapterEvent(chatId, event),
       onToolRequest: (request) => this.decide(this.get(chatId), request),

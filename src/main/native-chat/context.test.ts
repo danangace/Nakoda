@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Repo, Workspace } from '../../shared/schemas'
+import type { Task } from '../../shared/tasks'
 import { DEFAULT_SETTINGS } from '../settings/store'
 import { openDb } from '../sqlite/db'
 import { getWorkflow } from '../workflows/service'
@@ -66,5 +67,13 @@ describe('workspaceContext', () => {
   it('skips doc locations without a docs root', () => {
     const text = workspaceContext(ws, repo, DEFAULT_SETTINGS, null)
     expect(text).not.toContain('Doc locations')
+  })
+
+  it('names the Helix ticket the workspace is for, so Claude does not ask for it', () => {
+    const ticket = { title: '[Core][FE] Dropdown tidak tersaring', source: 'helix', externalId: 'T2-4012', externalUrl: 'https://project.sesi.id/tickets/T2-4012' } as Task
+    const text = workspaceContext(ws, repo, DEFAULT_SETTINGS, null, ticket)
+    expect(text).toContain('- Ticket (helix): T2-4012 — [Core][FE] Dropdown tidak tersaring (https://project.sesi.id/tickets/T2-4012)')
+    expect(text).toContain('do not ask for it')
+    expect(workspaceContext(ws, repo, DEFAULT_SETTINGS, null)).not.toContain('Ticket (')
   })
 })

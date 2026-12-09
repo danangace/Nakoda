@@ -48,6 +48,15 @@ export function listTasks(db: Db): Task[] {
   return (db.prepare('SELECT * FROM tasks ORDER BY board_column, position, created_at').all() as Row[]).map(toTask)
 }
 
+/** The ticket from an outside system (Helix) that a workspace is for: the one still open, else the latest. Null when there is none. */
+export function workspaceTicket(db: Db, workspaceId: string): Task | null {
+  const rows = db
+    .prepare("SELECT * FROM tasks WHERE workspace_id = ? AND source != 'manual' AND external_url IS NOT NULL ORDER BY updated_at DESC")
+    .all(workspaceId) as Row[]
+  const tickets = rows.map(toTask)
+  return tickets.find((t) => t.column !== 'review' && t.column !== 'done') ?? tickets[0] ?? null
+}
+
 export function getTask(db: Db, id: string): Task {
   const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as Row | undefined
   if (!row) throw new UserError('task_not_found', 'Ticket not found', 404)

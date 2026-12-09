@@ -7,7 +7,7 @@ import { openDb } from '../sqlite/db'
 import { archiveWorkspace } from '../workspaces/archive'
 import { createWorkspace } from '../workspaces/service'
 import { makeRepoWithOrigin } from '../workspaces/testing'
-import { assignTask, createTask, deleteTask, getTask, listTasks, moveTask, unassignTask, updateTask } from './service'
+import { assignTask, createTask, deleteTask, getTask, listTasks, moveTask, unassignTask, updateTask, workspaceTicket } from './service'
 
 async function setup() {
   const db = openDb(':memory:')
@@ -142,5 +142,18 @@ describe('assign', () => {
     const t = ready('A')
     assignTask(db, t.id, ws.id)
     expect(() => updateTask(db, t.id, { repoId: other.id })).toThrow(/Unassign/)
+  })
+
+  it('finds the Helix ticket a workspace is for, and none for a manual ticket', async () => {
+    const { db, ws, ready } = await setup()
+    expect(workspaceTicket(db, ws.id)).toBeNull()
+    const manual = ready('Manual')
+    assignTask(db, manual.id, ws.id)
+    expect(workspaceTicket(db, ws.id)).toBeNull()
+    unassignTask(db, manual.id)
+    const helix = createTask(db, { title: 'From Helix', description: 'x' }, { source: 'helix', externalId: 'T2-1', externalUrl: 'https://h.example/tickets/T2-1' })
+    updateTask(db, helix.id, { repoId: ws.repoId })
+    assignTask(db, helix.id, ws.id)
+    expect(workspaceTicket(db, ws.id)).toMatchObject({ externalId: 'T2-1', externalUrl: 'https://h.example/tickets/T2-1' })
   })
 })

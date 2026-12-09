@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { resolveDocPath } from '../../shared/doc-paths'
 import type { Repo, Settings, Workflow, Workspace } from '../../shared/schemas'
+import type { Task } from '../../shared/tasks'
 import { expandHome } from '../paths'
 import { fillInstructions } from '../workflows/service'
 
@@ -9,7 +10,7 @@ import { fillInstructions } from '../workflows/service'
  * every turn. Free chat: project + branch only. Workflow: also its instructions (with {fields}
  * filled) and every value, so the user never pastes the PRD / Figma again (D-16).
  */
-export function workspaceContext(ws: Workspace, repo: Repo, settings: Settings, workflow: Workflow | null): string {
+export function workspaceContext(ws: Workspace, repo: Repo, settings: Settings, workflow: Workflow | null, ticket: Task | null = null): string {
   const docsRoot = settings.docsRoot ? expandHome(settings.docsRoot) : null
   const lines = [
     '# Nakoda workspace context',
@@ -17,6 +18,10 @@ export function workspaceContext(ws: Workspace, repo: Repo, settings: Settings, 
     `- Worktree (your working directory): ${ws.worktreePath}`,
     `- Branch: ${ws.branch} (created from ${ws.base})`,
   ]
+  if (ticket?.externalUrl) {
+    // The ticket this workspace was assigned from, so a report or MR can name it without asking.
+    lines.push(`- Ticket (${ticket.source}): ${ticket.externalId ?? ticket.externalUrl} — ${ticket.title} (${ticket.externalUrl}). This is the ticket for this work; use it for reports and merge requests, do not ask for it.`)
+  }
   if (docsRoot) lines.push(`- Docs root (vault; write docs here, not in the repo): ${docsRoot}`)
 
   // The user's own doc locations (Settings → General → Doc paths), filled for this workspace.
