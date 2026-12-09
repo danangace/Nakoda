@@ -1,24 +1,75 @@
+<p align="center">
+  <a href="https://github.com/danangace/Nakoda/releases"><img src="https://img.shields.io/github/v/release/danangace/Nakoda?include_prereleases&display_name=tag&sort=semver" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="MIT license"></a>
+  <a href="https://github.com/danangace/Nakoda/graphs/contributors"><img src="https://img.shields.io/github/contributors/danangace/Nakoda?style=flat-square" alt="Contributors"></a>
+  <a href="https://github.com/danangace/Nakoda/stargazers"><img src="https://img.shields.io/github/stars/danangace/Nakoda?style=flat-square" alt="Stars"></a>
+  <img src="https://img.shields.io/badge/status-beta-orange?style=flat-square" alt="Beta">
+  <img src="https://img.shields.io/badge/node-26-339933?style=flat-square" alt="Node 26">
+  <img src="https://img.shields.io/badge/platform-macOS-lightgrey?style=flat-square" alt="macOS">
+</p>
+
 # Nakoda
 
-**You're the captain, the agents are your crew.** A personal agent orchestrator for doc-driven engineering.
+[Features](#features) · [Quick start](#quick-start) · [Status and roadmap](#status-and-roadmap) · [Development](#development) · [Contributing](#contributing)
 
-*Nakoda* comes from the Indonesian *nakhoda* (Persian *nākhudā*, "master of the ship"): the one who sets the course, reads the charts, commands the crew and has the final say. Here you set the course (PRD, Figma, iteration), the agents work from your docs, each in its own workspace, and every important step waits for you.
+> You're the captain, the agents are your crew.
+> Nakoda runs the agents. You keep the decisions.
 
-Nakoda runs on your own machine: a small local runtime plus a web UI in your browser. The architecture follows [Orca](https://github.com/stablyai/orca).
+Nakoda is a local-first agent orchestrator for doc-driven engineering. You give it the context (a PRD, a Figma link, a Helix ticket); it gives each piece of work its own git worktree, an AI agent that already knows that context, and an Approve / Deny gate before anything risky happens. It is a web UI in your browser on top of a small runtime on your own machine.
 
-> **Status:** `v0.1.0-beta`: Claude only, macOS, one user.
+*Nakoda* comes from the Indonesian *nakhoda* (Persian *nākhudā*, "master of the ship"): the one who sets the course, reads the charts, commands the crew and has the final say. Here you set the course (a PRD, a Figma link, a ticket), the agents work from your docs, each in its own isolated workspace, and every important step waits for you.
 
-## What it does
+Nothing is hosted, and your tokens never leave your computer. The architecture follows [Orca](https://github.com/stablyai/orca).
 
-- **Projects and workspaces.** Add your git repos as projects. Each workspace is a **git worktree on its own branch**, so your main checkout is never touched. A new workspace can run a project **setup script** (for example `pnpm install`) before you start.
-- **Chat with Claude inside a workspace.** Pick an account and a model, then chat. Reading and editing inside the workspace just runs; commands and anything outside the workspace show an **Approve / Deny** card, and `git push` and `rm -rf` always ask. Chats survive a restart.
-- **Workflows.** Define templates (for example *Planning* or *Defect*) with fields such as PRD, Figma link, iteration or base branch. The filled-in values and your instructions are sent to Claude with every message, so nobody copy-pastes the PRD again.
-- **Docs, read-only.** Point Nakoda at a markdown folder (an Obsidian vault, say) and browse it in the UI, with Mermaid diagrams. You keep editing the docs in your own editor.
-- **Tasks board.** A Backlog / In progress / Review / Done board. Connect [Helix](https://project.sesi.id), list your tickets under **External**, and transfer one to the board. From a ticket's "⋯" menu you can open it in Helix, **break a story down into subtasks** (from a breakdown document, or a draft Claude writes from the spec), and **update Helix** (move the status, comment). Every change to Helix is previewed and confirmed first.
-- **Status and notifications.** A dot per workspace shows *working*, *needs approval*, *done* or *error*; optional browser notifications tell you when a workspace needs you. Claude usage limits per account are shown too.
-- **People gates stay yours.** Nothing is pushed or sent to Helix without your confirmation.
+> **Beta.** Nakoda is used daily by its author, but it is young: one user, one OS, rough edges. Expect changes between releases.
 
-## Requirements
+## Why Nakoda
+
+AI coding agents are good at a task and bad at context: the PRD is in one tab, the design in another, the ticket in a third, and the branch you were working on is somewhere else. Nakoda puts that context in one place and keeps the work safe:
+
+- **One workspace per piece of work.** A git worktree on its own branch, so your main checkout is never touched and several tasks run side by side.
+- **Docs and tickets are inputs, not copy-paste.** Your markdown docs, Figma links and Helix ticket travel with every message.
+- **You stay in control.** Edits inside the workspace just run; commands and anything outside it ask first; `git push` and `rm -rf` always ask.
+- **Your accounts, your quota.** Use the Claude (and Codex) subscription you already pay for, with the limits visible in the UI.
+
+## Features
+
+### Workspaces
+
+- Add your git repos as **projects**; each **workspace** is a git worktree and branch (with a branch prefix and base branch you choose).
+- An optional per-project **setup script** (for example `pnpm install`) runs when a workspace is created.
+- A workspace has a **state** that mirrors the ticket's column on the board (Backlog, In progress, Review, Done). Change it in the workspace and the ticket moves too.
+- A dot per workspace shows *working*, *needs approval*, *done* or *error*, with optional browser notifications when one needs you.
+
+### Chat with Claude
+
+- Pick an account and a model, then chat inside the workspace. Chats survive a restart.
+- **Approve / Deny** cards for commands and for anything outside the workspace.
+- **Workflows** (templates such as *Planning* or *Defect*) with fields like PRD, Figma link, iteration or base branch. The values and your instructions are sent with every message.
+- The agent is told which **Helix ticket** the workspace belongs to.
+
+### Tasks board and Helix
+
+- A **Backlog / In progress / Review / Done** board for your own work.
+- **Connect [Helix](https://project.sesi.id)**: list your tickets under *External* and transfer one to the board. Defect tickets fill the environment, handling and page URL for you.
+- From a ticket's "⋯" menu: open it in Helix, **break a story down into subtasks** (from a breakdown document, or a draft Claude writes from the spec), and **update Helix** (move the status, comment).
+- Every write to Helix is **previewed and confirmed first**. Nothing is sent silently.
+- A task links to its workspace, and a workspace links back to its card.
+
+### Docs
+
+- Point Nakoda at a markdown folder (an Obsidian vault, for example) and browse it in the UI, **read-only**, with Mermaid diagrams. Keep editing in your own editor.
+- A workspace shows the docs related to its ticket and lets you open them.
+
+### Accounts and usage
+
+- **Claude:** attach an existing login or sign in a new one from the UI. Nakoda stores only a folder path, never a token.
+- **Codex:** attach `~/.codex` or sign in a new account with a device code. See [Status and roadmap](#status-and-roadmap) for what works today.
+- A compact **usage list** at the bottom left: one line per account, and a detail view with the session and weekly limits and a refresh button.
+
+## Quick start
+
+### Requirements
 
 | Need | Notes |
 |---|---|
@@ -27,8 +78,9 @@ Nakoda runs on your own machine: a small local runtime plus a web UI in your bro
 | pnpm 11 | `corepack enable` or `npm i -g pnpm` |
 | git | any recent version |
 | Claude Code, logged in | with a claude.ai subscription. Check: `claude auth status --json` shows `"loggedIn": true` |
+| Codex CLI (optional) | for Codex accounts. Check: `codex login status` |
 
-## Run it
+### Run it
 
 ```bash
 git clone git@github.com:danangace/Nakoda.git
@@ -55,11 +107,33 @@ A browser that did not open the link from `nakoda start` shows **"This browser i
 ### First-time setup (in the UI)
 
 1. **Settings → General:** set your **Docs root** (the markdown folder).
-2. **Add project** in the sidebar: browse to a repo, clone from a URL, or create a new one. Set the project's base branch and branch prefix.
-3. **Settings → Accounts:** attach the Claude login Nakoda found, or sign in a new one.
-4. Create a **New workspace**, choose *Free chat* or a workflow, and send your first message.
+2. **Add project** in the sidebar: browse to a repo, clone from a URL, or create a new one. Set the base branch and branch prefix.
+3. **Settings → Accounts:** attach the login Nakoda found, or sign in a new one.
+4. *(Optional)* **Settings → Connectors:** add your Helix token to see your tickets under **Tasks → External**.
+5. Create a **New workspace**, choose *Free chat* or a workflow, and send your first message.
 
 The full walkthrough, with troubleshooting, is in **[docs/getting-started.md](docs/getting-started.md)**.
+
+## Status and roadmap
+
+| Area | State | Notes |
+|---|---|---|
+| Workspaces (git worktrees) | Available | |
+| Chat with Claude, approvals, workflows | Available | |
+| Docs browser (read-only, Mermaid) | Available | |
+| Tasks board | Available | |
+| Helix connector (list, transfer, subtasks, update) | Available | the only ticket system so far |
+| Claude accounts and usage limits | Available | |
+| Codex accounts: sign-in, attach, status, usage limits | Available | |
+| Chat with Codex in a workspace | Planned | accounts work, the chat adapter does not exist yet |
+| Other ticket systems (Jira, Linear, GitHub Issues) | Planned | the connector seam exists, only Helix is built |
+| Claude reads live Helix ticket details on its own | Planned | today it gets the ticket key and your workflow fields |
+| Install from a package registry (`npm i -g nakoda`) | Planned | today you run it from a clone |
+| Run on a server / VPS | Exploring | needs a configurable host, real authentication and TLS; it is local-only by design today |
+| Linux and Windows | Exploring | untested; macOS only for now |
+| Other agents (Copilot, Gemini) | Exploring | listed in the provider picker as "coming soon" |
+
+*Available* works today. *Planned* is intended and designed. *Exploring* is an idea without a commitment. Ideas and votes are welcome in the issues.
 
 ## Development
 
@@ -83,7 +157,7 @@ pnpm test:e2e      # Playwright smoke test (uses the installed Chrome and a fake
 
 ### Tech stack
 
-Node 26 · TypeScript · [Hono](https://hono.dev) + WebSocket runtime · built-in `node:sqlite` · [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk) · React 19 · Vite · Tailwind CSS 4 · [Base UI](https://base-ui.com) (shadcn components, being adopted step by step) · Zustand · Zod.
+Node 26 · TypeScript · [Hono](https://hono.dev) + WebSocket runtime · built-in `node:sqlite` · [Claude Agent SDK](https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk) · React 19 · Vite · Tailwind CSS 4 · [Base UI](https://base-ui.com) (shadcn components) · Zustand · Zod.
 
 ### Layout
 
@@ -97,7 +171,7 @@ Node 26 · TypeScript · [Hono](https://hono.dev) + WebSocket runtime · built-i
 | `e2e/` | Playwright smoke test and its fake-agent server |
 | `docs/` | user documentation |
 
-## Where your data lives
+## Privacy and security
 
 Everything stays on your machine, under `~/.nakoda/`:
 
@@ -106,17 +180,39 @@ Everything stays on your machine, under `~/.nakoda/`:
 | Database (projects, workspaces, chats, tasks) | `~/.nakoda/nakoda.db` |
 | Session token for the local UI | `~/.nakoda/token` (mode 600) |
 | Helix tokens | `~/.nakoda/secrets.json` (mode 600), or read from an environment variable you name |
-| Accounts created by "Sign in new account" | `~/.nakoda/accounts/claude/<id>/` |
-| Chat history | Claude's own transcripts in the account folder; never copied |
+| Accounts created by "Sign in new account" | `~/.nakoda/accounts/<agent>/<id>/` |
+| Chat history | the agent's own transcripts in the account folder; never copied |
 | Worktrees | your **Workspaces folder** (default `~/nakoda/workspaces`) |
 
-Data from the old name (`~/.fitrah`, `FITRAH_*` variables) is used in place; nothing to migrate. Set `NAKODA_HOME` or `NAKODA_PORT` to change the data folder or the port.
+- Nakoda never reads or copies your Claude or Codex login tokens; accounts are folder paths, and status comes from each CLI.
+- The runtime listens on `127.0.0.1` only, every API call needs the session token, and requests with a foreign `Origin` or `Host` are refused.
+- Data from the old name (`~/.fitrah`, `FITRAH_*` variables) is used in place; nothing to migrate. Set `NAKODA_HOME` or `NAKODA_PORT` to change the data folder or the port.
 
-The runtime listens on `127.0.0.1` only, every API call needs the session token, and requests with a foreign `Origin` or `Host` are refused.
+To report a vulnerability, see [.github/SECURITY.md](.github/SECURITY.md).
 
 ## Contributing
 
-See [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md). For security issues, see [.github/SECURITY.md](.github/SECURITY.md).
+Contributions are welcome, from bug reports to roadmap items. Read [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) first: keep changes focused, add a test with a fix, and run `pnpm typecheck && pnpm lint && pnpm test` before opening a pull request. Please follow the [Code of Conduct](.github/CODE_OF_CONDUCT.md).
+
+## Maintainers
+
+<p align="center">
+  <a href="https://github.com/danangace"><img src="https://images.weserv.nl/?url=github.com/danangace.png&mask=circle&w=96&h=96" width="96" alt="danangace" /></a>
+</p>
+
+## Contributors
+
+Thanks to everyone who helps make Nakoda better.
+
+<p align="center">
+  <a href="https://github.com/danangace/Nakoda/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=danangace/Nakoda" alt="Nakoda contributors" width="812" />
+  </a>
+</p>
+
+## Star history
+
+[![Star History Chart](https://api.star-history.com/chart?repos=danangace/Nakoda&type=date&legend=top-left)](https://www.star-history.com/?repos=danangace%2FNakoda&type=date&legend=top-left)
 
 ## Credits
 
