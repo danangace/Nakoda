@@ -1,5 +1,5 @@
 import { ChevronRight, RefreshCw } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { type Connector, type ExternalPage, type ExternalTicket, HELIX_STATUSES, HELIX_SUBTASK_STATUSES, type Iteration, statusCategory } from '../../../shared/connectors'
 import type { TaskDefaults } from '../../../shared/schemas'
 import { api } from '../../api/nakoda'
@@ -7,11 +7,14 @@ import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errors'
 import { resolveIteration } from '../../lib/task-defaults'
 import { statusLabel } from '../../lib/tasks-tabs'
+import { useAppEvents } from '../../store/events'
 import { useRouter } from '../../store/router'
 import { toast } from '../../store/toast'
+import { useWorkspaces } from '../../store/workspaces'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Field'
 import { Select } from '../ui/SelectInput'
+import { WorkspaceLink } from '../workspace/WorkspaceLink'
 import { TicketMenu } from './TicketMenu'
 
 const ALL = 'all'
@@ -19,11 +22,14 @@ const ALL = 'all'
 /** Types that can have child tickets in Helix (subtasks, defects). */
 const PARENT_TYPES = new Set(['story', 'task', 'epic', 'tech_improvement'])
 
+/** A ticket already copied to our board: its card, and the workspace working on it (if any). */
+type OnBoard = { taskId: string; workspaceId: string | null }
+
 type RowActions = {
-  onBoard: Set<string>
+  onBoard: Map<string, OnBoard>
   copying: string | null
   onTransfer: (key: string) => void
-  onShowBoard: () => void
+  onShowBoard: (taskId: string) => void
 }
 
 function Row({ t, child, actions, toggle, connectorId, onChanged }: { t: ExternalTicket; child?: boolean; actions: RowActions; toggle?: ReactNode; connectorId: string; onChanged?: () => void }) {
@@ -41,9 +47,12 @@ function Row({ t, child, actions, toggle, connectorId, onChanged }: { t: Externa
       <span className="w-28 shrink-0 truncate text-xs text-foreground/70">{statusLabel(t.status)}</span>
       <span className="w-16 shrink-0 truncate text-xs text-muted-foreground">{t.priority ?? ''}</span>
       {actions.onBoard.has(t.key) ? (
-        <button type="button" onClick={actions.onShowBoard} className="w-24 shrink-0 text-left text-xs text-success hover:underline" title="Show on the board">
-          On board
-        </button>
+        <span className="w-24 shrink-0 space-y-0.5">
+          <button type="button" onClick={() => actions.onShowBoard(actions.onBoard.get(t.key)?.taskId ?? '')} className="block text-left text-xs text-success hover:underline" title="Show on the board">
+            On board
+          </button>
+          <WorkspaceLink workspaceId={actions.onBoard.get(t.key)?.workspaceId ?? null} />
+        </span>
       ) : (
         <Button variant="secondary" className="w-24" disabled={actions.copying === t.key} onClick={() => actions.onTransfer(t.key)}>
           {actions.copying === t.key ? 'Copying…' : 'Transfer'}
@@ -129,7 +138,7 @@ export function ExternalTasks() {
   const [ready, setReady] = useState(false)
   const wantIteration = useRef<TaskDefaults['iteration'] | undefined>(undefined)
   // Tickets already copied to our board (matched by key), and the one being copied now.
-  const [onBoard, setOnBoard] = useState<Set<string>>(new Set())
+  const [onBoard, setOnBoard] = useState<Map<string, OnBoard>>(new Map())
   const [copying, setCopying] = useState<string | null>(null)
   // Subtasks assigned to you: Helix search cannot find them, so they are read through every parent in
   // the chosen iteration (whoever the parent belongs to). Only with an iteration, to keep it bounded.
@@ -166,15 +175,24 @@ export function ExternalTasks() {
     )
   }, [])
 
-  useEffect(() => {
-    api.listTasks().then((tasks) => setOnBoard(new Set(tasks.filter((t) => t.externalId).map((t) => t.externalId as string))), () => {})
+  const loadOnBoard = useCallback(() => {
+    api.listTasks().then((tasks) => setOnBoard(new Map(tasks.filter((t) => t.externalId).map((t) => [t.externalId as string, { taskId: t.id, workspaceId: t.workspaceId }] as const))), () => {})
   }, [])
+  const loadWorkspaces = useWorkspaces((st) => st.load)
+  useEffect(() => {
+    loadOnBoard()
+    void loadWorkspaces()
+  }, [loadOnBoard, loadWorkspaces])
+  // A ticket was assigned, moved or unassigned (here or in another tab): the workspace link follows.
+  useAppEvents((e) => {
+    if (e.type === 'tasks.changed') loadOnBoard()
+  })
 
   const transfer = async (key: string) => {
     setCopying(key)
     try {
-      await api.transferTicket(connectorId, key)
-      setOnBoard((cur) => new Set(cur).add(key))
+      const task = await api.transferTicket(connectorId, key)
+      setOnBoard((cur) => new Map(cur).set(key, { taskId: task.id, workspaceId: task.workspaceId }))
       toast.success(`${key} is on your board`)
     } catch (e) {
       setError(errorText(e))
@@ -278,7 +296,7 @@ export function ExternalTasks() {
 
   const subGroup = HELIX_SUBTASK_STATUSES.find((s) => s.status === subStatus)
   const myShown = mySubtasks?.filter((c) => !subGroup || statusCategory(c) === subGroup.category) ?? []
-  const actions: RowActions = { onBoard, copying, onTransfer: (key) => void transfer(key), onShowBoard: () => navigate({ name: 'tasks', tab: 'board' }) }
+  const actions: RowActions = { onBoard, copying, onTransfer: (key) => void transfer(key), onShowBoard: (task) => navigate({ name: 'tasks', tab: 'board', task }) }
   const lastPage = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1
   return (
     <div className="space-y-3">

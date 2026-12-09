@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFECT, STORY, SUBTASK } from './fixtures/helix'
 import { HelixClient } from './helix'
-import { DEFAULT_MAPPINGS, appFromUrl, pageUrlFrom, slug, toTaskInput, withParent } from './transfer'
+import { DEFAULT_MAPPINGS, appFromUrl, environmentFrom, pageUrlFrom, slug, toTaskInput, withParent } from './transfer'
 
 const ids = { planning: 'planning', defect: 'defect' }
 const ticket = async (body: unknown) =>
@@ -91,5 +91,47 @@ describe('pageUrlFrom', () => {
   it('skips Helix and reference links', async () => {
     const t = { url: 'https://helix.test/tickets/T2-1', prdLinks: ['https://prd.test/p'], figmaLinks: [], sections: {}, description: 'See https://helix.test/tickets/T2-9 and https://prd.test/p and https://docs.google.com/d/1 and https://app.sekolah.test/home.' }
     expect(pageUrlFrom(t as never)).toBe('https://app.sekolah.test/home')
+  })
+})
+
+describe('pageUrlFrom: the page, not the way to it', () => {
+  const base = { url: 'https://helix.test/tickets/T2-1', prdLinks: [], figmaLinks: [], description: '', environment: null }
+  const page = (steps: string, extra: Record<string, unknown> = {}) => pageUrlFrom({ ...base, sections: { steps_to_reproduce: steps }, ...extra } as never)
+
+  it('prefers the page over the bare site address that opens the steps (T2-4012)', () => {
+    expect(page('1. Masuk ke Core staging https://core.staging.sid.id dengan akun Admin.\n2. Buka https://core.staging.sid.id/manage-subscription/create.')).toBe('https://core.staging.sid.id/manage-subscription/create')
+  })
+
+  it('skips login pages and API links', () => {
+    expect(page('1. Buka https://core.staging.sid.id/login 2. Buka https://core.staging.sid.id/payments/42 3. Lihat https://api.staging.sid.id/user/orders?platform_id=1')).toBe('https://core.staging.sid.id/payments/42')
+    expect(page('Lihat https://api.staging.sid.id/user/orders')).toBe('')
+  })
+
+  it('reads the Environment line first, and falls back to the bare site address when that is all there is', () => {
+    expect(page('1. Buka https://core.staging.sid.id', { environment: 'staging — Core https://core.staging.sid.id/manage-subscription/create' })).toBe('https://core.staging.sid.id/manage-subscription/create')
+    expect(page('1. Buka https://core.staging.sid.id')).toBe('https://core.staging.sid.id')
+  })
+})
+
+const t = (environment: string | null, type = 'defect') => ({ environment, type }) as never
+const rawWith = (environment: string) => ({ data: { ...DEFECT.data, type: 'defect', environment } })
+
+const valuesFor = async (environment: string) => toTaskInput(await ticket(rawWith(environment)), DEFAULT_MAPPINGS, ids, null).values
+
+describe('environmentFrom and handling', () => {
+  it('reads the first word of the Environment line, then the ticket type', () => {
+    expect(environmentFrom(t('staging — Core https://x.test'), DEFAULT_MAPPINGS)).toBe('staging')
+    expect(environmentFrom(t('Development'), DEFAULT_MAPPINGS)).toBe('dev')
+    expect(environmentFrom(t('production'), DEFAULT_MAPPINGS)).toBe('production')
+    expect(environmentFrom(t('', 'defect_staging'), DEFAULT_MAPPINGS)).toBe('staging')
+    expect(environmentFrom(t(null), DEFAULT_MAPPINGS)).toBe('')
+    expect(environmentFrom(t('somewhere else'), DEFAULT_MAPPINGS)).toBe('')
+  })
+
+  it('a defect gets its handling expectation from the environment', async () => {
+    expect(await valuesFor('dev')).toMatchObject({ environment: 'dev', handling: 'defect development' })
+    expect(await valuesFor('staging — Core')).toMatchObject({ environment: 'staging', handling: 'defect staging' })
+    expect(await valuesFor('production')).toMatchObject({ environment: 'production', handling: 'hotfix' })
+    expect(await valuesFor('')).toMatchObject({ environment: '', handling: '' })
   })
 })

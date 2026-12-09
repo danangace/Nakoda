@@ -43,25 +43,33 @@ const APPS = ['core', 'client', 'app', 'expert', 'account']
 /** Links in a ticket that are references, not the page with the defect. */
 const NOT_A_PAGE = /(^|\.)(figma|clickup|slack|notion|loom|miro|atlassian)\.(com|so|net|io)$|(^|\.)(docs|drive)\.google\.com$|\.(png|jpe?g|gif|webp|svg|mp4|mov|pdf)$/i
 
+/** Hosts that are an API, not the page a person opened (`api.staging.example.com`). */
+const API_HOST = /^api[.-]/i
+/** Pages you pass through on the way (logging in), not the page with the defect. */
+const PASS_THROUGH = /^\/(login|signin|sign-in|sso|auth|oauth)(\/|$)/i
+
 /**
- * The page a defect happens on. Helix has no field for it; it is written in the ticket text, so take the
- * first link of the steps, actual and expected text (then the rest) that is not a PRD, Figma, document,
- * screenshot or Helix link. Empty when there is none. A person can correct it on the ticket.
+ * The page a defect happens on. Helix has no field for it; it is written in the ticket (the Environment
+ * line, then the steps, actual and expected text, then the rest). Take the links that are not a PRD, Figma,
+ * document, screenshot, Helix or API link, and prefer the first one that points at a real page: not the bare
+ * site address and not a login page. Empty when there is none. A person can correct it on the ticket.
  */
 export function pageUrlFrom(ticket: HelixTicket): string {
   const known = new Set([...ticket.prdLinks, ...ticket.figmaLinks])
   const helixHost = new URL(ticket.url).host
-  const text = [ticket.sections.steps_to_reproduce, ticket.sections.actual_behavior, ticket.sections.expected_behavior, ticket.description].filter(Boolean).join('\n')
+  const text = [ticket.environment, ticket.sections.steps_to_reproduce, ticket.sections.actual_behavior, ticket.sections.expected_behavior, ticket.description].filter(Boolean).join('\n')
+  const pages: { link: string; url: URL }[] = []
   for (const m of text.matchAll(/https?:\/\/[^\s)\]>"'`]+/gi)) {
     const link = m[0].replace(/[.,;:!?]+$/, '')
     if (known.has(link)) continue
     try {
       const url = new URL(link)
-      if (url.host === helixHost || NOT_A_PAGE.test(url.hostname) || NOT_A_PAGE.test(url.pathname)) continue
-      return link
+      if (url.host === helixHost || API_HOST.test(url.hostname) || NOT_A_PAGE.test(url.hostname) || NOT_A_PAGE.test(url.pathname)) continue
+      pages.push({ link, url })
     } catch {}
   }
-  return ''
+  const real = pages.find(({ url }) => url.pathname.replace(/\/+$/, '') !== '' && !PASS_THROUGH.test(url.pathname))
+  return (real ?? pages.find(({ url }) => !PASS_THROUGH.test(url.pathname)) ?? pages[0])?.link ?? ''
 }
 
 /** The app from a page URL when its host says so (`core.example.com` → `core`); empty when it does not. */
@@ -72,6 +80,22 @@ export function appFromUrl(pageUrl: string): string {
   } catch {
     return ''
   }
+}
+
+/** The word an Environment line starts with decides the environment: `staging — Core https://…` is staging. */
+const ENVIRONMENT_WORDS: [RegExp, string][] = [
+  [/^(dev|development)\b/i, 'dev'],
+  [/^staging\b/i, 'staging'],
+  [/^(prod|production)\b/i, 'production'],
+]
+/** Where a fix starts from, per environment (the Defect workflow's "Handling expectation"). */
+const HANDLING_FOR: Record<string, string> = { dev: 'defect development', staging: 'defect staging', production: 'hotfix' }
+
+/** The environment from the ticket's Environment line; otherwise what the ticket type maps to (e.g. `defect_staging`). */
+export function environmentFrom(ticket: HelixTicket, mappings: Mappings): string {
+  const line = (ticket.environment ?? '').trim()
+  for (const [word, environment] of ENVIRONMENT_WORDS) if (word.test(line)) return environment
+  return mappings.environment[ticket.type] ?? ''
 }
 
 export type TransferInput = {
@@ -94,13 +118,15 @@ export function toTaskInput(ticket: HelixTicket, mappings: Mappings, workflowIds
 
   if (ticket.kind === 'defect') {
     const pageUrl = pageUrlFrom(ticket)
+    const environment = environmentFrom(ticket, mappings)
     return {
       ...common,
       description: ticket.description,
       workflowId: workflowIds.defect,
       values: {
         defect: slug(ticket.title),
-        environment: mappings.environment[ticket.type] ?? '',
+        environment,
+        handling: HANDLING_FOR[environment] ?? '',
         severity: mappings.severity[ticket.severity ?? ''] ?? '',
         url_page: pageUrl,
         app: appFromUrl(pageUrl),
