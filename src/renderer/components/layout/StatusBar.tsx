@@ -1,4 +1,4 @@
-import { RefreshCw, Sparkles, UserCog } from 'lucide-react'
+import { ChevronLeft, ChevronRight, RefreshCw, Sparkles, UserCog } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { Account, UsageWindow } from '../../../shared/schemas'
 import { api } from '../../api/nakoda'
@@ -19,19 +19,73 @@ function Bar({ w, className }: { w: UsageWindow; className?: string }) {
   )
 }
 
-function AccountUsageCard({ account, now }: { account: Account; now: number }) {
+const AGENT_NAME: Record<string, string> = { claude: 'Claude', codex: 'Codex' }
+
+/** One line per account in the list: name and its tightest window. No extra fetching. */
+function AccountRow({ account, now, onOpen }: { account: Account; now: number; onOpen: () => void }) {
+  const top = liveWindows(account.usage?.windows ?? [], now).toSorted((a, b) => b.utilization - a.utilization)[0]
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      data-testid={`usage-account-${account.id}`}
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-secondary"
+    >
+      <Sparkles className="size-3.5 shrink-0 text-[#d97757]" />
+      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
+        {account.label}
+        {account.isDefault && <span className="ml-1 text-xs text-muted-foreground">★</span>}
+      </span>
+      {top ? (
+        <>
+          <Bar w={top} className="h-1.5 w-12" />
+          <span className="w-9 text-right text-xs text-muted-foreground">{percent(top)}%</span>
+        </>
+      ) : (
+        <span className="text-xs text-muted-foreground">{account.agent === 'claude' ? 'no usage yet' : 'n/a'}</span>
+      )}
+      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+    </button>
+  )
+}
+
+/** Full limits of one account; the only place that asks Claude for fresh numbers. */
+function AccountDetail({
+  account,
+  now,
+  refreshing,
+  onBack,
+  onRefresh,
+}: {
+  account: Account
+  now: number
+  refreshing: boolean
+  onBack: () => void
+  onRefresh: () => void
+}) {
   const windows = liveWindows(account.usage?.windows ?? [], now)
   return (
-    <div className="rounded-lg border border-border bg-background/60 p-3">
+    <div>
       <div className="mb-2 flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-          <Sparkles className="size-3.5 text-[#d97757]" /> {account.label}
-          {account.isDefault && <span className="text-xs text-muted-foreground">★</span>}
-        </span>
-        {account.usage && <span className="text-xs text-muted-foreground">Updated {timeAgo(account.usage.updatedAt, now)}</span>}
+        <button type="button" onClick={onBack} aria-label="Back to accounts" className="flex items-center gap-1 text-sm font-semibold text-foreground hover:text-foreground/80">
+          <ChevronLeft className="size-4" /> {account.label}
+        </button>
+        {account.agent === 'claude' && (
+          <button type="button" aria-label="Refresh usage" title="Refresh" disabled={refreshing} onClick={onRefresh} className="text-muted-foreground hover:text-foreground disabled:opacity-50">
+            <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} />
+          </button>
+        )}
+      </div>
+      <div className="mb-2 text-xs text-muted-foreground">
+        {AGENT_NAME[account.agent] ?? account.agent}
+        {account.usage && ` · updated ${timeAgo(account.usage.updatedAt, now)}`}
       </div>
       {windows.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">No usage yet. It shows up after this account's first message in Nakoda.</p>
+        <p className="text-[13px] text-muted-foreground">
+          {account.agent === 'claude'
+            ? "No usage yet. Refresh, or it shows up after this account's first message in Nakoda."
+            : `Usage is not available for ${AGENT_NAME[account.agent] ?? account.agent} accounts yet.`}
+        </p>
       ) : (
         <div className="space-y-3">
           {windows.map((w) => (
@@ -58,6 +112,8 @@ export function StatusBar() {
   const navigate = useRouter((s) => s.navigate)
   const [accounts, setAccounts] = useState<Account[]>([])
   const [open, setOpen] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
   const [now, setNow] = useState(Date.now())
   const load = useCallback(() => api.listAccounts().then(setAccounts, () => setAccounts([])), [])
   useEffect(() => {
@@ -68,24 +124,33 @@ export function StatusBar() {
   useAppEvents((e) => {
     if (e.type === 'account.usage' || e.type === 'account.warning') void load()
   })
-  // Asks Claude for the real limits of every account (not only what chats reported), then reloads.
-  const refresh = async () => {
-    const list = await api.listAccounts().catch(() => null)
-    if (!list) return toast.error('Could not refresh usage', 'The Nakoda runtime did not answer. Try again.')
-    const results = await Promise.allSettled(list.filter((a) => a.agent === 'claude').map((a) => api.refreshAccountUsage(a.id)))
-    setAccounts(await api.listAccounts().catch(() => list))
+  // Asks Claude for this one account's real limits, then reloads. The list never fetches.
+  const refresh = async (id: string) => {
+    setRefreshing(true)
+    try {
+      await api.refreshAccountUsage(id)
+      toast.success('Usage refreshed', 'Showing the limits Claude reports right now.')
+    } catch {
+      toast.error('Could not refresh usage', 'Showing the last limits Claude reported with a message.')
+    }
+    setAccounts(await api.listAccounts().catch(() => accounts))
     setNow(Date.now())
-    const failed = results.filter((r) => r.status === 'rejected').length
-    if (failed === 0) toast.success('Usage refreshed', 'Showing the limits Claude reports right now.')
-    else toast.error('Some accounts could not be refreshed', 'Showing the last limits Claude reported with a message.')
+    setRefreshing(false)
   }
+  const selected = accounts.find((a) => a.id === selectedId) ?? null
   const claude = accounts.filter((a) => a.agent === 'claude')
   const main = claude.find((a) => a.isDefault && a.usage) ?? claude.find((a) => a.usage) ?? claude.find((a) => a.isDefault)
   const windows = liveWindows(main?.usage?.windows ?? [], now).slice(0, 2)
 
   return (
     <footer className="relative flex h-7 shrink-0 items-center gap-3 border-t border-border bg-sidebar px-3 text-xs text-muted-foreground">
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o)
+          if (!o) setSelectedId(null)
+        }}
+      >
       <PopoverTrigger aria-label="Usage" className="flex items-center gap-2 rounded px-1.5 py-0.5 hover:bg-secondary hover:text-foreground">
         <span>Used</span>
         <Sparkles className="size-3.5 text-[#d97757]" />
@@ -104,19 +169,19 @@ export function StatusBar() {
         )}
       </PopoverTrigger>
       <PopoverContent side="top" align="start" sideOffset={8} className="w-[22rem] gap-0 p-3">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-sm font-semibold text-foreground">Usage</span>
-          <button type="button" aria-label="Refresh usage" title="Refresh" onClick={() => void refresh()} className="text-muted-foreground hover:text-foreground">
-            <RefreshCw className="size-3.5" />
-          </button>
-        </div>
-        <div className="space-y-2">
-          {claude.map((a) => (
-            <AccountUsageCard key={a.id} account={a} now={now} />
-          ))}
-          {claude.length === 0 && <p className="text-[13px] text-muted-foreground">Attach a Claude account to see its usage.</p>}
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground/70">Refresh asks Claude for your current limits; they also update with each message. Nakoda never reads your login token.</p>
+        {selected ? (
+          <AccountDetail account={selected} now={now} refreshing={refreshing} onBack={() => setSelectedId(null)} onRefresh={() => void refresh(selected.id)} />
+        ) : (
+          <>
+            <div className="mb-1 text-sm font-semibold text-foreground">Usage</div>
+            <div className="space-y-0.5">
+              {accounts.map((a) => (
+                <AccountRow key={a.id} account={a} now={now} onOpen={() => setSelectedId(a.id)} />
+              ))}
+              {accounts.length === 0 && <p className="text-[13px] text-muted-foreground">Attach an account to see its usage.</p>}
+            </div>
+          </>
+        )}
         <button
           type="button"
           onClick={() => {
