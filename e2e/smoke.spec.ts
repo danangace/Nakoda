@@ -560,7 +560,12 @@ test('Task board: create a ticket, see what is missing, assign it, and one activ
   // Back on the board the ticket is In progress, with its workspace.
   await page.locator('aside').getByRole('link', { name: 'Tasks', exact: true }).click()
   await expect(page.getByRole('region', { name: 'In progress' }).getByText('Fix invoice total')).toBeVisible()
-  await expect(card('Fix invoice total').getByRole('button', { name: /fix-invoice-total/ })).toBeVisible()
+  // The workspace is a real link (/workspaces/<id>), so it can open in a new tab too.
+  const workspaceLink = card('Fix invoice total').getByRole('link', { name: /fix-invoice-total/ })
+  await expect(workspaceLink).toHaveAttribute('href', /^\/workspaces\/.+/)
+  await card('Fix invoice total').click()
+  await expect(dialog.getByRole('link', { name: /fix-invoice-total/ })).toHaveAttribute('href', /^\/workspaces\/.+/)
+  await page.keyboard.press('Escape')
 
   // A second ticket cannot take that workspace while the first is still in progress.
   await page.getByRole('button', { name: 'New ticket' }).click()

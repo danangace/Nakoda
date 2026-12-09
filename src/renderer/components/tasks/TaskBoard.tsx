@@ -7,11 +7,10 @@ import { api } from '../../api/nakoda'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errors'
 import { groupByColumn } from '../../lib/tasks-board'
-import { useRouter } from '../../store/router'
 import { useWorkspaces } from '../../store/workspaces'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Field'
-import { StatusDot } from '../workspace/StatusDot'
+import { WorkspaceLink } from '../workspace/WorkspaceLink'
 import { AssignModal } from './AssignModal'
 import { TicketMenu } from './TicketMenu'
 import { TaskModal } from './TaskModal'
@@ -19,8 +18,6 @@ import { TaskModal } from './TaskModal'
 type Dialog = { kind: 'edit'; task?: Task } | { kind: 'assign'; task: Task } | null
 
 function Card({ task, workflows, onOpen }: { task: Task; workflows: Workflow[]; onOpen: () => void }) {
-  const navigate = useRouter((s) => s.navigate)
-  const workspace = useWorkspaces((s) => s.workspaces.find((w) => w.id === task.workspaceId))
   const missing = checkReady(task, workflows.find((w) => w.id === task.workflowId)?.fields)
   // Ready / Missing only matters while the ticket still waits for a workspace.
   const showReadiness = task.column === 'backlog' && !task.workspaceId
@@ -50,19 +47,7 @@ function Card({ task, workflows, onOpen }: { task: Task; workflows: Workflow[]; 
             <span className="rounded bg-warning/15 px-1.5 py-0.5 font-medium text-warning">Missing: {missing.join(', ')}</span>
           ))}
       </div>
-      {workspace && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            navigate({ name: 'workspace', id: workspace.id })
-          }}
-          className="flex min-w-0 items-center gap-1.5 text-xs text-foreground/70 hover:text-foreground"
-        >
-          <StatusDot status={workspace.status} />
-          <span className="truncate">{workspace.name}</span>
-        </button>
-      )}
+      <WorkspaceLink workspaceId={task.workspaceId} />
     </div>
   )
 }

@@ -14,6 +14,7 @@ import { Modal } from '../ui/Modal'
 import { Select } from '../ui/SelectInput'
 import { useConfirm } from '../ui/confirm'
 import { WorkflowFieldInput } from '../workspace/CreateWorkspaceModal'
+import { WorkspaceLink } from '../workspace/WorkspaceLink'
 
 const NONE = '__none'
 
@@ -116,6 +117,12 @@ export function TaskModal({ task, workflows, onClose, onChanged, onAssign }: {
             {workflow.fields.map((f) => (
               <WorkflowFieldInput key={f.key} field={f} value={values[f.key] ?? ''} projectBase={repo?.featureBase ?? ''} onChange={(v) => setValues((cur) => ({ ...cur, [f.key]: v }))} />
             ))}
+          </div>
+        )}
+        {task?.workspaceId && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            Workspace
+            <WorkspaceLink workspaceId={task.workspaceId} className="flex min-w-0 items-center gap-1.5 text-foreground underline underline-offset-2 hover:text-foreground/80" />
           </div>
         )}
         {task?.externalUrl && (
