@@ -26,7 +26,7 @@ function Page() {
     case 'settings':
       return <SettingsPage section={route.section} />
     case 'tasks':
-      return <TasksPage tab={route.tab} />
+      return <TasksPage tab={route.tab} focusTask={route.task} />
     case 'workspace':
       return <WorkspacePage id={route.id} chats={(ws) => <ChatsPanel workspace={ws} />} />
     case 'project':

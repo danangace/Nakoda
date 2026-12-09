@@ -88,6 +88,12 @@ export function createRuntimeApp(options: AppOptions): { app: Hono; chats: ChatS
       watcher.sync()
     }
   })
+  // Tickets and workspaces move together (a workspace's state is its ticket's column), so tell every open tab.
+  app.use('/api/*', async (c, next) => {
+    await next()
+    const path = new URL(c.req.url).pathname
+    if (c.req.method !== 'GET' && c.res.ok && (path.startsWith('/api/tasks') || path.startsWith('/api/workspaces'))) bus.emit({ type: 'tasks.changed' })
+  })
   registerSettingsRoutes(app, db)
   registerAccountRoutes(app, db, new ModelCatalogs(db, options.modelListers ?? { claude: claudeAdapter.listModels }))
   const connectors = new ConnectorService(db, new SecretStore(options.connectors?.secretsDir), options.connectors)

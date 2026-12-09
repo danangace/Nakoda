@@ -12,6 +12,8 @@ describe('route', () => {
     expect(parseRoute('/settings/accounts')).toEqual({ name: 'settings', section: 'accounts' })
     expect(parseRoute('/tasks')).toEqual({ name: 'tasks', tab: 'board' })
     expect(parseRoute('/tasks/external')).toEqual({ name: 'tasks', tab: 'external' })
+    expect(parseRoute('/tasks/board', '?task=t1')).toEqual({ name: 'tasks', tab: 'board', task: 't1' })
+    expect(routePath({ name: 'tasks', tab: 'board', task: 't 1' })).toBe('/tasks/board?task=t%201')
     expect(parseRoute('/workspaces/w1')).toEqual({ name: 'workspace', id: 'w1' })
     expect(parseRoute('/nope')).toEqual({ name: 'not-found' })
   })

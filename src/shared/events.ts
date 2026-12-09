@@ -68,6 +68,8 @@ export const AppEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('workspace.status'), workspaceId: z.string(), status: WorkspaceStatus }),
   z.object({ type: z.literal('workspace.setup'), workspaceId: z.string(), line: z.string(), done: z.boolean() }),
   z.object({ type: z.literal('docs.changed'), path: z.string() }),
+  /** A ticket or a workspace changed (moved, assigned, state set…); open boards and panels reload. */
+  z.object({ type: z.literal('tasks.changed') }),
   z.object({ type: z.literal('account.warning'), accountId: z.string(), warning: z.string().nullable() }),
   z.object({ type: z.literal('account.usage'), accountId: z.string(), usage: AccountUsage }),
 ])

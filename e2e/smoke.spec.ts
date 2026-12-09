@@ -557,6 +557,11 @@ test('Task board: create a ticket, see what is missing, assign it, and one activ
   await create.getByRole('button', { name: /Create workspace/ }).click()
   await expect(page).toHaveURL(/\/workspaces\//)
 
+  // From the workspace, "Show on board" goes straight to the ticket's card.
+  await page.getByTestId('show-on-board').click()
+  await expect(page).toHaveURL(/\/tasks\/board\?task=/)
+  await expect(card('Fix invoice total')).toBeVisible()
+
   // Back on the board the ticket is In progress, with its workspace.
   await page.locator('aside').getByRole('link', { name: 'Tasks', exact: true }).click()
   await expect(page.getByRole('region', { name: 'In progress' }).getByText('Fix invoice total')).toBeVisible()

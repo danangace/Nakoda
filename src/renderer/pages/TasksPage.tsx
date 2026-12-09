@@ -5,7 +5,7 @@ import { TASK_TABS, resolveTaskTab } from '../lib/tasks-tabs'
 import { useRouter } from '../store/router'
 
 /** Tasks: our own board and the External tab, where tickets from Helix and others are read. */
-export function TasksPage({ tab }: { tab: string }) {
+export function TasksPage({ tab, focusTask }: { tab: string; focusTask?: string }) {
   const navigate = useRouter((s) => s.navigate)
   const active = resolveTaskTab(tab)
   return (
@@ -24,7 +24,7 @@ export function TasksPage({ tab }: { tab: string }) {
         {active === 'external' ? (
           <ExternalTasks />
         ) : (
-          <TaskBoard />
+          <TaskBoard focusTask={focusTask} />
         )}
       </div>
     </div>

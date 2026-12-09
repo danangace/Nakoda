@@ -7,12 +7,12 @@ type RouterState = {
 }
 
 export const useRouter = create<RouterState>((set) => ({
-  route: parseRoute(window.location.pathname),
+  route: parseRoute(window.location.pathname, window.location.search),
   navigate: (route) => {
     const path = routePath(route)
-    if (path !== window.location.pathname) window.history.pushState(null, '', path)
+    if (path !== window.location.pathname + window.location.search) window.history.pushState(null, '', path)
     set({ route })
   },
 }))
 
-window.addEventListener('popstate', () => useRouter.setState({ route: parseRoute(window.location.pathname) }))
+window.addEventListener('popstate', () => useRouter.setState({ route: parseRoute(window.location.pathname, window.location.search) }))

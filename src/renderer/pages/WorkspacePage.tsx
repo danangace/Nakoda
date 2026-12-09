@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Copy, ExternalLink, FileText, PanelRight, Pencil } from 'lucide-react'
+import { Check, ChevronRight, Copy, ExternalLink, FileText, ListChecks, PanelRight, Pencil } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { resolveDocPath } from '../../shared/doc-paths'
 import { type DocNodeT, LIFECYCLES, LIFECYCLE_LABEL, type Lifecycle, type Settings, type Workflow, type Workspace, isFinished } from '../../shared/schemas'
@@ -140,6 +140,26 @@ function SourceRow({ task }: { task: Task }) {
   )
 }
 
+/** Jumps to the ticket's card on the Tasks board (scrolled into view and highlighted). A real link, so it also opens in a new tab. */
+function BoardLink({ task }: { task: Task }) {
+  const navigate = useRouter((s) => s.navigate)
+  const route = { name: 'tasks', tab: 'board', task: task.id } as const
+  return (
+    <a
+      href={routePath(route)}
+      data-testid="show-on-board"
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+        e.preventDefault()
+        navigate(route)
+      }}
+      className="flex items-center gap-1.5 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+    >
+      <ListChecks className="size-3.5" /> Show on board
+    </a>
+  )
+}
+
 /** What this workspace is (free chat or a workflow) and the ticket it is for. */
 function TicketDetails({ workspace }: { workspace: Workspace }) {
   const workflow = useWorkflow(workspace.workflowId)
@@ -152,6 +172,7 @@ function TicketDetails({ workspace }: { workspace: Workspace }) {
         <div className="text-sm text-foreground/80">Free chat</div>
       )}
       {task ? <SourceRow task={task} /> : <div className="text-xs text-muted-foreground">No Helix ticket on this workspace.</div>}
+      {task && <BoardLink task={task} />}
     </div>
   )
 }
@@ -428,6 +449,7 @@ export function WorkspacePage({ id, chats }: { id: string; chats?: (ws: Workspac
   useAppEvents((e) => {
     if (e.type === 'workspace.setup' && e.workspaceId === id && e.done) load()
     if (e.type === 'workspace.status' && e.workspaceId === id) setWorkspace((w) => (w ? { ...w, status: e.status } : w))
+    if (e.type === 'tasks.changed') load()
   })
   const toggleDetails = () => {
     setDetails(!details)

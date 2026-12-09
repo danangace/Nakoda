@@ -2,6 +2,8 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import type { AppEvent } from '../../shared/events'
+import { EventBus } from '../events/bus'
 import { openDb } from '../sqlite/db'
 import { createApp as create } from './app'
 import { TOKEN_HEADER, localHosts } from './security'
@@ -49,5 +51,18 @@ describe('createApp', () => {
     const app = createApp({ security, webRoot })
     expect(await (await app.request('/', { headers: host })).text()).toContain('root')
     expect(await (await app.request('/workspaces/abc', { headers: host })).text()).toContain('root')
+  })
+
+  it('tells every open tab when a ticket changes, but not on a plain read', async () => {
+    const bus = new EventBus()
+    const seen: AppEvent[] = []
+    bus.subscribe((e) => seen.push(e))
+    const app = create({ security, db: openDb(':memory:'), bus })
+    const auth = { ...host, [TOKEN_HEADER]: token, 'content-type': 'application/json' }
+    await app.request('/api/tasks', { headers: auth })
+    expect(seen).toEqual([])
+    const res = await app.request('/api/tasks', { method: 'POST', headers: auth, body: JSON.stringify({ title: 'A' }) })
+    expect(res.status).toBe(201)
+    expect(seen).toEqual([{ type: 'tasks.changed' }])
   })
 })

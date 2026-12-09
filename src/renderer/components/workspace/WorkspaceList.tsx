@@ -133,6 +133,8 @@ export function WorkspaceList() {
       void load()
     }
     if (e.type === 'workspace.setup' && e.done) void load()
+    // A ticket moved: the state shown for its workspace follows it.
+    if (e.type === 'tasks.changed') void load()
   })
 
   if (repos.length === 0) {

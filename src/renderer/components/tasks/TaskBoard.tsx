@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Workflow } from '../../../shared/schemas'
 import { checkReady } from '../../../shared/readiness'
 import { BOARD_COLUMNS, COLUMN_LABELS, type BoardColumn, type Task } from '../../../shared/tasks'
@@ -7,6 +7,7 @@ import { api } from '../../api/nakoda'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errors'
 import { groupByColumn } from '../../lib/tasks-board'
+import { useAppEvents } from '../../store/events'
 import { useWorkspaces } from '../../store/workspaces'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Field'
@@ -17,7 +18,7 @@ import { TaskModal } from './TaskModal'
 
 type Dialog = { kind: 'edit'; task?: Task } | { kind: 'assign'; task: Task } | null
 
-function Card({ task, workflows, onOpen }: { task: Task; workflows: Workflow[]; onOpen: () => void }) {
+function Card({ task, workflows, flash, onOpen }: { task: Task; workflows: Workflow[]; flash: boolean; onOpen: () => void }) {
   const missing = checkReady(task, workflows.find((w) => w.id === task.workflowId)?.fields)
   // Ready / Missing only matters while the ticket still waits for a workspace.
   const showReadiness = task.column === 'backlog' && !task.workspaceId
@@ -26,11 +27,12 @@ function Card({ task, workflows, onOpen }: { task: Task; workflows: Workflow[]; 
       role="button"
       tabIndex={0}
       draggable
+      id={`task-${task.id}`}
       data-testid="task-card"
       onDragStart={(e) => e.dataTransfer.setData('text/plain', task.id)}
       onClick={onOpen}
       onKeyDown={(e) => e.key === 'Enter' && onOpen()}
-      className="cursor-pointer space-y-1.5 rounded-md border border-border bg-card p-3 text-left hover:border-ring/60"
+      className={cn('cursor-pointer space-y-1.5 rounded-md border border-border bg-card p-3 text-left transition-shadow hover:border-ring/60', flash && 'border-ring ring-2 ring-ring')}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 text-sm text-foreground">{task.title}</div>
@@ -53,7 +55,7 @@ function Card({ task, workflows, onOpen }: { task: Task; workflows: Workflow[]; 
 }
 
 /** Our own kanban: four columns, drag a card to change its column. Status is ours; nothing is written back to a source. */
-export function TaskBoard() {
+export function TaskBoard({ focusTask }: { focusTask?: string }) {
   const load = useWorkspaces((s) => s.load)
   const [tasks, setTasks] = useState<Task[]>([])
   const [workflows, setWorkflows] = useState<Workflow[]>([])
@@ -83,6 +85,23 @@ export function TaskBoard() {
     }
     void refresh()
   }
+
+  // The workspace panel can move a ticket too; so can another tab.
+  useAppEvents((e) => {
+    if (e.type === 'tasks.changed') void refresh()
+  })
+
+  // Coming from a workspace ("Show on board"): scroll to the card and flash it, once per visit.
+  const [flash, setFlash] = useState<string | null>(null)
+  const focused = useRef<string | null>(null)
+  useEffect(() => {
+    if (!focusTask || focused.current === focusTask || !tasks.some((t) => t.id === focusTask)) return
+    focused.current = focusTask
+    document.getElementById(`task-${focusTask}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    setFlash(focusTask)
+    const timer = setTimeout(() => setFlash(null), 2500)
+    return () => clearTimeout(timer)
+  }, [focusTask, tasks])
 
   const groups = groupByColumn(tasks)
   const current = dialog && dialog.kind === 'edit' && dialog.task ? (tasks.find((t) => t.id === dialog.task?.id) ?? dialog.task) : undefined
@@ -116,7 +135,7 @@ export function TaskBoard() {
               <span>{groups[column].length}</span>
             </header>
             {groups[column].map((t) => (
-              <Card key={t.id} task={t} workflows={workflows} onOpen={() => setDialog({ kind: 'edit', task: t })} />
+              <Card key={t.id} task={t} workflows={workflows} flash={flash === t.id} onOpen={() => setDialog({ kind: 'edit', task: t })} />
             ))}
           </section>
         ))}
