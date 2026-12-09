@@ -6,6 +6,7 @@ import { UserError } from '../errors'
 import type { Db } from '../sqlite/db'
 import { ClaudeLoginManager } from './claude/login'
 import { fetchClaudeUsage } from './claude/usage'
+import { fetchCodexUsage } from './codex/usage'
 import type { ModelCatalogs } from './models'
 import { attachAccount, detectLogins, removeAccount } from './manage'
 import { getAccount, listAccounts, refreshAccount, saveAccountUsage, renameAccount, setDefaultAccount } from './service'
@@ -43,12 +44,12 @@ export function registerAccountRoutes(app: Hono, db: Db, catalogs: ModelCatalogs
     return c.json({ ok: true })
   })
   app.post(`${API.accounts}/:id/check`, async (c) => c.json(await refreshAccount(db, c.req.param('id'))))
-  // Ask Claude for the plan's real limits now (no message sent) and store them.
+  // Ask the agent for the plan's real limits now (no message sent) and store them.
   app.post(`${API.accounts}/:id/usage`, async (c) => {
     const account = getAccount(db, c.req.param('id'))
-    if (account.agent !== 'claude') throw new UserError('agent_not_supported', `${account.agent} usage cannot be refreshed yet`)
-    const windows = await fetchClaudeUsage(account.configDir).catch(() => null)
-    if (!windows) throw new UserError('usage_unavailable', 'Claude did not return plan limits for this login (API key, or not signed in).', 409)
+    const fetchUsage = account.agent === 'codex' ? fetchCodexUsage : fetchClaudeUsage
+    const windows = await fetchUsage(account.configDir).catch(() => null)
+    if (!windows) throw new UserError('usage_unavailable', `${account.agent === 'codex' ? 'Codex' : 'Claude'} did not return plan limits for this login (API key, or not signed in).`, 409)
     saveAccountUsage(db, account.id, windows, true)
     return c.json(getAccount(db, account.id))
   })

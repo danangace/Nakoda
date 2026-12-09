@@ -42,7 +42,7 @@ function AccountRow({ account, now, onOpen }: { account: Account; now: number; o
           <span className="w-9 text-right text-xs text-muted-foreground">{percent(top)}%</span>
         </>
       ) : (
-        <span className="text-xs text-muted-foreground">{account.agent === 'claude' ? 'no usage yet' : 'n/a'}</span>
+        <span className="text-xs text-muted-foreground">no usage yet</span>
       )}
       <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
     </button>
@@ -70,11 +70,9 @@ function AccountDetail({
         <button type="button" onClick={onBack} aria-label="Back to accounts" className="flex items-center gap-1 text-sm font-semibold text-foreground hover:text-foreground/80">
           <ChevronLeft className="size-4" /> {account.label}
         </button>
-        {account.agent === 'claude' && (
-          <button type="button" aria-label="Refresh usage" title="Refresh" disabled={refreshing} onClick={onRefresh} className="text-muted-foreground hover:text-foreground disabled:opacity-50">
-            <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} />
-          </button>
-        )}
+        <button type="button" aria-label="Refresh usage" title="Refresh" disabled={refreshing} onClick={onRefresh} className="text-muted-foreground hover:text-foreground disabled:opacity-50">
+          <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} />
+        </button>
       </div>
       <div className="mb-2 text-xs text-muted-foreground">
         {AGENT_NAME[account.agent] ?? account.agent}
@@ -82,9 +80,7 @@ function AccountDetail({
       </div>
       {windows.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">
-          {account.agent === 'claude'
-            ? "No usage yet. Refresh, or it shows up after this account's first message in Nakoda."
-            : `Usage is not available for ${AGENT_NAME[account.agent] ?? account.agent} accounts yet.`}
+          No usage yet. Refresh to ask {AGENT_NAME[account.agent] ?? account.agent} for the current limits.
         </p>
       ) : (
         <div className="space-y-3">
