@@ -11,7 +11,6 @@ import { Input } from '@/components/ui/input'
 import { Select } from '../ui/SelectInput'
 import { toast } from '../../store/toast'
 import { useConfirm } from '../ui/confirm'
-import { ClaudeSignIn } from './ClaudeSignIn'
 
 const statusStyle: Record<Account['loginStatus'], string> = {
   logged_in: 'bg-success/10 text-success',
@@ -123,7 +122,7 @@ function AccountRow({ account, onChange, onError }: { account: Account; onChange
   )
 }
 
-/** Providers shown in the picker. Claude and Codex have sign-in today; the rest are listed but disabled. */
+/** Providers shown in the picker. Claude and Codex can be attached today; the rest are listed but disabled. */
 const PROVIDERS = [
   { value: 'claude', label: 'Claude', ready: true },
   { value: 'codex', label: 'Codex', ready: true },
@@ -173,7 +172,7 @@ export function AccountSettings() {
       <div className="space-y-2">
         <div className="text-xs font-semibold text-muted-foreground/80">Accounts</div>
         {shownAccounts.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No account yet. Attach a login above or sign in a new account.</p>
+          <p className="text-sm text-muted-foreground">No account yet. Log in with the CLI in your terminal, then attach it above.</p>
         ) : (
           <ul className="space-y-1.5">
             {shownAccounts.map((a) => (
@@ -182,7 +181,12 @@ export function AccountSettings() {
           </ul>
         )}
       </div>
-      <ClaudeSignIn key={provider} agent={provider === 'codex' ? 'codex' : 'claude'} onDone={load} />
+      <p className="text-xs text-muted-foreground">
+        Nakoda never signs you in. Log in with the {provider === 'codex' ? 'Codex' : 'Claude'} CLI in your own terminal (
+        <code className="font-mono">{provider === 'codex' ? 'codex login' : 'claude auth login'}</code>
+        ), then attach its login folder here. Use <code className="font-mono">{provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'}</code> for a
+        second account.
+      </p>
     </Card>
   )
 }

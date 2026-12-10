@@ -47,7 +47,7 @@ Already running and you closed the tab, or want **another browser**? Run `nakoda
    - **Create new project:** an empty folder with `git init`.
 
    Then set the project's **base branch** (where new workspaces start, e.g. `origin/dev/tribe-2`) and **branch prefix** (e.g. `feat/tribe-2/`). Later, the project's settings (sidebar → project name) also hold the **setup script** (runs in each new workspace, e.g. `cp …/.env .env`, `pnpm install`, `pnpm setup:env`) and an optional archive script. Nothing is written into the repo.
-3. **Settings → Accounts:** Nakoda lists the Claude logins it found (e.g. `~/.claude`, `~/.claude-work`); click **Attach**. No login yet? **Sign in a new Claude account** (a browser tab opens). ★ = default account.
+3. **Settings → Accounts:** Nakoda lists the Claude logins it found (e.g. `~/.claude`, `~/.claude-work`); click **Attach**. No login yet? Run `claude auth login` (or `codex login`) in your terminal first, then reload. Nakoda never signs you in itself. ★ = default account.
 4. **Settings → Models:** the short list shown in the model picker, plus the default.
 
 ## 4. Workspaces
@@ -106,7 +106,6 @@ In a workspace, choose **account** and **model**, then **New chat**. Claude work
 | Nakoda database (repos, workspaces, chats, accounts = folder paths only) | `~/.nakoda/nakoda.db` |
 | Session token for the local UI | `~/.nakoda/token` (mode 600) |
 | Setup logs | `~/.nakoda/logs/` |
-| Accounts created by "Sign in new account" | `~/.nakoda/accounts/claude/<id>/` |
 | Chat history | Claude's own transcripts in the account folder (`<account>/projects/…`); never copied |
 | Worktrees | your Workspaces folder |
 

@@ -11,22 +11,37 @@ import { openUrl } from '../main/system/browsers'
 const USAGE = `${appTitle()}
 
 Usage:
-  ${APP_INFO.cli} start [--port <n>] [--no-open]   start the runtime and open the UI
+  ${APP_INFO.cli} start [--port <n>] [--no-open] [--rebuild]   start the runtime and open the UI
+                                              (--rebuild: build the UI again; a git checkout always does)
   ${APP_INFO.cli} open [--port <n>] [--print]      open the UI of a running Nakoda (browser / profile from Settings)
                                               (--print: only print the link, e.g. for another browser)
   ${APP_INFO.cli} help
 `
 
-/** Build the UI on every start (about a second), so an updated checkout never serves a stale UI. */
-async function buildUi(): Promise<void> {
-  console.info(existsSync(join(WEB_ROOT, 'index.html')) ? 'Building the UI…' : 'Building the UI (first run)…')
-  const { build } = await import('vite')
-  await build({ configFile: join(import.meta.dirname, '../../vite.web.config.ts'), logLevel: 'warn' })
+const PACKAGE_ROOT = join(import.meta.dirname, '../..')
+
+/**
+ * A git checkout builds the UI on every start (about a second), so an updated checkout never serves a
+ * stale UI. An installed package (`npm i -g nakoda`) ships the UI prebuilt and does not have Vite, so it
+ * only builds when asked (`--rebuild`) and a build is possible.
+ */
+async function prepareUi(rebuild: boolean): Promise<void> {
+  const built = existsSync(join(WEB_ROOT, 'index.html'))
+  const checkout = existsSync(join(PACKAGE_ROOT, '.git'))
+  if (built && !checkout && !rebuild) return
+  console.info(built ? 'Building the UI…' : 'Building the UI (first run)…')
+  let vite: typeof import('vite')
+  try {
+    vite = await import('vite')
+  } catch {
+    throw new Error('The UI is not built and Vite is not installed. Reinstall Nakoda, or run it from a git checkout.')
+  }
+  await vite.build({ configFile: join(PACKAGE_ROOT, 'vite.web.config.ts'), logLevel: 'warn' })
 }
 
 
-async function start(port: number | undefined, open: boolean): Promise<void> {
-  await buildUi()
+async function start(port: number | undefined, open: boolean, rebuild: boolean): Promise<void> {
+  await prepareUi(rebuild)
   const { url, token, server, db } = await startRuntime(port)
   const openLink = `${url}/?token=${token}`
   console.info(`${APP_INFO.name} is running on ${url}`)
@@ -76,12 +91,13 @@ const { positionals, values } = parseArgs({
     port: { type: 'string' },
     'no-open': { type: 'boolean', default: false },
     print: { type: 'boolean', default: false },
+    rebuild: { type: 'boolean', default: false },
   },
 })
 
 switch (positionals[0]) {
   case 'start':
-    await start(values.port ? Number(values.port) : undefined, !values['no-open'])
+    await start(values.port ? Number(values.port) : undefined, !values['no-open'], values.rebuild)
     break
   case 'open':
     await openUi(values.port ? Number(values.port) : Number(envSetting('PORT') ?? DEFAULT_PORT), values.print)

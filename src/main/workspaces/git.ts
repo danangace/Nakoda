@@ -51,7 +51,7 @@ export async function pullLocalBase(run: Git, repo: string, base: string): Promi
 
 /** A release tag typed as the base (hotfix) may not be here yet: fetch just that tag from origin. Best effort. */
 export async function fetchTag(run: Git, repo: string, tag: string): Promise<void> {
-  if (!/^[A-Za-z0-9._\/-]+$/.test(tag) || tag.startsWith('-')) return
+  if (!/^[A-Za-z0-9._/-]+$/.test(tag) || tag.startsWith('-')) return
   await run(repo, ['fetch', 'origin', `refs/tags/${tag}:refs/tags/${tag}`]).catch(() => undefined)
 }
 
