@@ -9,7 +9,7 @@ export function HomePage() {
       <div className="max-w-md space-y-4 text-center">
         <h1 className="text-xl font-semibold text-foreground">Start working</h1>
         <p className="text-sm text-muted-foreground">
-          A workspace is a git worktree on its own branch, with its chats. Start with a free chat, or pick a workflow so Claude
+          A workspace is a git worktree on its own branch, with its chats. Start with a free chat, or pick a workflow so the agent
           gets your PRD, Figma and other references every turn.
         </p>
         <div className="flex justify-center gap-2">

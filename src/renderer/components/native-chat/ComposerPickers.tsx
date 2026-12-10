@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Account, Chat, Effort, PermissionMode } from '../../../shared/schemas'
 import { api } from '../../api/nakoda'
 import { configDirName } from '../../lib/accounts'
+import { agentLabel, modelChoices } from '../../lib/agent-models'
 import { describeModel, useAccountModels } from '../../lib/account-models'
 import { cn } from '../../lib/cn'
 import { EFFORTS, PERMISSIONS } from '../../lib/models'
@@ -58,7 +59,7 @@ export function PermissionPicker({ chat, onChange }: { chat: Chat; onChange: (c:
 }
 
 /**
- * Which Claude login this chat runs on (e.g. `.claude` or `.claude-sid`). Read-only: the conversation
+ * Which login this chat runs on (e.g. `.claude`, `.claude-sid` or `.codex`). Read-only: the conversation
  * lives in that login's transcript, so switching account means starting a new chat.
  */
 export function AccountBadge({ chat }: { chat: Chat }) {
@@ -79,7 +80,7 @@ export function AccountBadge({ chat }: { chat: Chat }) {
   // "Sekolahmu · .claude-sid" once renamed; just the folder while the name is still the folder.
   const name = account && folder ? (account.label === folder ? folder : `${account.label} · ${folder}`) : chat.accountId ? 'unknown account' : 'no account'
   const title = account
-    ? [`Claude account: ${account.label}`, account.email, account.configDir, 'To use another account, start a new chat.'].filter(Boolean).join('\n')
+    ? [`${agentLabel(chat.agent)} account: ${account.label}`, account.email, account.configDir, 'To use another account, start a new chat.'].filter(Boolean).join('\n')
     : 'This chat has no attached account.'
   return (
     <span
@@ -104,8 +105,9 @@ export function ModelPicker({ chat, onChange }: { chat: Chat; onChange: (c: Chat
   const offered = useAccountModels(chat.accountId)
   const describe = (id: string) => describeModel(offered, id)
   useEffect(() => {
-    if (open) api.getSettings().then((s) => setModels(s.models.claude.list), () => setModels([chat.model]))
-  }, [open, chat.model])
+    if (open) api.getSettings().then((s) => setModels(modelChoices(chat.agent, s, offered)), () => setModels([chat.model]))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, chat.model, chat.agent, offered])
   const list = useMemo(() => {
     const all = models.includes(chat.model) ? models : [chat.model, ...models]
     const q = query.trim().toLowerCase()

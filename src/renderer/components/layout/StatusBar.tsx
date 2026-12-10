@@ -125,17 +125,19 @@ export function StatusBar() {
     setRefreshing(true)
     try {
       await api.refreshAccountUsage(id)
-      toast.success('Usage refreshed', 'Showing the limits Claude reports right now.')
+      const name = AGENT_NAME[accounts.find((a) => a.id === id)?.agent ?? ''] ?? 'The agent'
+      toast.success('Usage refreshed', `Showing the limits ${name} reports right now.`)
     } catch {
-      toast.error('Could not refresh usage', 'Showing the last limits Claude reported with a message.')
+      toast.error('Could not refresh usage', 'Showing the last limits reported with a message.')
     }
     setAccounts(await api.listAccounts().catch(() => accounts))
     setNow(Date.now())
     setRefreshing(false)
   }
   const selected = accounts.find((a) => a.id === selectedId) ?? null
-  const claude = accounts.filter((a) => a.agent === 'claude')
-  const main = claude.find((a) => a.isDefault && a.usage) ?? claude.find((a) => a.usage) ?? claude.find((a) => a.isDefault)
+  // The bar shows one account: a default with numbers first (Claude before Codex), then any with numbers.
+  const ranked = [...accounts].sort((a, b) => Number(b.agent === 'claude') - Number(a.agent === 'claude'))
+  const main = ranked.find((a) => a.isDefault && a.usage) ?? ranked.find((a) => a.usage) ?? ranked.find((a) => a.isDefault) ?? ranked[0]
   const windows = liveWindows(main?.usage?.windows ?? [], now).slice(0, 2)
 
   return (
@@ -151,7 +153,7 @@ export function StatusBar() {
         <span>Used</span>
         <Sparkles className="size-3.5 text-[#d97757]" />
         {windows.length === 0 ? (
-          <span>{claude.length === 0 ? 'no Claude account' : 'after your first message'}</span>
+          <span>{accounts.length === 0 ? 'no account' : 'after your first message'}</span>
         ) : (
           windows.map((w) => (
             <span key={w.key} className="flex items-center gap-1.5">

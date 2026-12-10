@@ -1,10 +1,11 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { DEFECT_WORKFLOW_ID, branchPrefixFor } from '../../../shared/branch'
-import type { Account, Settings, Workflow, WorkflowField } from '../../../shared/schemas'
+import type { Workflow, WorkflowField } from '../../../shared/schemas'
 import type { Task } from '../../../shared/tasks'
 import { api } from '../../api/nakoda'
-import { describeModel, useAccountModels } from '../../lib/account-models'
+import { useAgentChoice } from '../../lib/agent-choice'
+import { AgentFields } from '../native-chat/AgentFields'
 import { docFolders } from '../../lib/docs-folders'
 import { errorText } from '../../lib/errors'
 import { useRouter } from '../../store/router'
@@ -18,7 +19,6 @@ import { Modal } from '../ui/Modal'
 import { Select } from '../ui/SelectInput'
 
 const FREE = '__free'
-const NO_AGENT = '__none'
 
 /**
  * The Defect workflow's "Handling expectation" says where the fix starts from. Development and
@@ -81,15 +81,12 @@ export function CreateWorkspaceModal({ projectId, taskId, onClose }: { projectId
   const { repos, load } = useWorkspaces()
   const navigate = useRouter((s) => s.navigate)
   const [workflows, setWorkflows] = useState<Workflow[]>([])
-  const [accounts, setAccounts] = useState<Account[]>([])
-  const [settings, setSettings] = useState<Settings | null>(null)
   const [folders, setFolders] = useState<string[]>([])
   const [repoId, setRepoId] = useState(projectId ?? '')
   const [name, setName] = useState('')
   const [type, setType] = useState(FREE)
   const [values, setValues] = useState<Record<string, string>>({})
-  const [agent, setAgent] = useState(NO_AGENT)
-  const [model, setModel] = useState('')
+  const choice = useAgentChoice({ allowNone: true })
   const [base, setBase] = useState('')
   const [hotfixTag, setHotfixTag] = useState('')
   const [busy, setBusy] = useState(false)
@@ -108,14 +105,8 @@ export function CreateWorkspaceModal({ projectId, taskId, onClose }: { projectId
 
   useEffect(() => {
     void load()
-    Promise.all([api.listWorkflows(), api.listAccounts(), api.getSettings()]).then(([w, a, s]) => {
+    api.listWorkflows().then((w) => {
       setWorkflows(w)
-      const claude = a.filter((x) => x.agent === 'claude')
-      setAccounts(claude)
-      setSettings(s)
-      // OQ-V1: default = your default Claude account + default model.
-      setAgent((claude.find((x) => x.isDefault) ?? claude[0])?.id ?? NO_AGENT)
-      setModel(s.models.claude.default)
     }, (e: unknown) => setError(errorText(e)))
     api.docsTree().then((t) => setFolders(docFolders(t)), () => setFolders([]))
   }, [load])
@@ -124,8 +115,6 @@ export function CreateWorkspaceModal({ projectId, taskId, onClose }: { projectId
   }, [repoId, repos])
 
   const repo = repos.find((r) => r.id === repoId)
-  // Model names ("Sonnet 5.5") from the chosen account; the list itself = models switched on in Settings → Models.
-  const offered = useAccountModels(agent === NO_AGENT ? null : agent)
   const workflow = workflows.find((w) => w.id === type) ?? null
   // Start each workflow's fields from their defaults.
   useEffect(() => {
@@ -158,8 +147,8 @@ export function CreateWorkspaceModal({ projectId, taskId, onClose }: { projectId
       // From a ticket: the new workspace takes it (the ticket moves to In progress).
       if (taskId) await api.assignTask(taskId, ws.id)
       // The first chat is ready but waits for your message (D-17).
-      if (agent !== NO_AGENT) {
-        await api.createChat({ workspaceId: ws.id, agent: 'claude', accountId: agent, model, title: workflow ? workflow.name : 'Chat' })
+      if (choice.agent && choice.account && choice.model) {
+        await api.createChat({ workspaceId: ws.id, agent: choice.agent, accountId: choice.account.id, model: choice.model, title: workflow ? workflow.name : 'Chat' })
       }
       await load()
       onClose()
@@ -225,28 +214,7 @@ export function CreateWorkspaceModal({ projectId, taskId, onClose }: { projectId
                 </datalist>
               </div>
             )}
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Agent">
-                <Select
-                  aria-label="Agent"
-                  value={agent}
-                  onValueChange={setAgent}
-                  options={[
-                    ...accounts.map((a) => ({ value: a.id, label: `Claude · ${a.label}${a.isDefault ? ' ★' : ''}` })),
-                    { value: NO_AGENT, label: 'No agent' },
-                  ]}
-                />
-              </Field>
-              <Field label="Model">
-                <Select
-                  aria-label="Model"
-                  value={model}
-                  disabled={agent === NO_AGENT}
-                  onValueChange={setModel}
-                  options={(settings?.models.claude.list ?? []).map((m) => ({ value: m, label: describeModel(offered, m).name }))}
-                />
-              </Field>
-            </div>
+            <AgentFields choice={choice} variant="form" allowNone />
             <CollapsiblePanel title="Advanced" panelClassName="space-y-2 px-3 py-3">
               <Field label="Base branch">
                 <Input aria-label="Base branch override" value={base} placeholder={effectiveBase} onChange={(e) => setBase(e.target.value)} />

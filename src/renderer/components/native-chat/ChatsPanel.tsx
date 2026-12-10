@@ -1,75 +1,53 @@
 import { Plus, X } from 'lucide-react'
 import { Popover } from '@base-ui/react/popover'
 import { useCallback, useEffect, useState } from 'react'
-import type { Account, Chat, Settings, Workspace } from '../../../shared/schemas'
+import type { Chat, Workspace } from '../../../shared/schemas'
 import { onChatEvent } from '../../api/chat-socket'
 import { api } from '../../api/nakoda'
 import { cn } from '../../lib/cn'
-import { describeModel, useAccountModels } from '../../lib/account-models'
+import { useAgentChoice } from '../../lib/agent-choice'
 import { errorText } from '../../lib/errors'
 import { useChatUi } from '../../store/chat-ui'
 import { useRouter } from '../../store/router'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Field'
-import { Select } from '../ui/SelectInput'
 import { useConfirm } from '../ui/confirm'
 import { StatusDot } from '../workspace/StatusDot'
+import { AgentFields } from './AgentFields'
 import { ChatPane } from './ChatPane'
 
 
-/** "+" in the tab bar: pick account + model, start a chat (Orca's agent picker, simplified). */
+/** "+" in the tab bar: pick agent, account and model, start a chat (Orca's agent picker, simplified). */
 function NewChatForm({ workspace, onCreated }: { workspace: Workspace; onCreated: (chat: Chat) => void }) {
   const navigate = useRouter((s) => s.navigate)
-  const [accounts, setAccounts] = useState<Account[]>([])
-  const [settings, setSettings] = useState<Settings | null>(null)
-  const [accountId, setAccountId] = useState('')
-  const [model, setModel] = useState('')
+  const choice = useAgentChoice()
   const [error, setError] = useState<string | null>(null)
-  const offered = useAccountModels(accountId || null)
-
-  useEffect(() => {
-    Promise.all([api.listAccounts(), api.getSettings()]).then(([a, s]) => {
-      const claude = a.filter((x) => x.agent === 'claude')
-      setAccounts(claude)
-      setSettings(s)
-      setAccountId((claude.find((x) => x.isDefault) ?? claude[0])?.id ?? '')
-      setModel(s.models.claude.default)
-    }, (e: unknown) => setError(errorText(e)))
-  }, [])
+  const shownError = error ?? choice.error
 
   return (
     <div className="space-y-2">
       <div className="text-xs font-semibold text-muted-foreground">New chat</div>
-      {error && <Notice tone="error">{error}</Notice>}
-      {settings && accounts.length === 0 && (
+      {shownError && <Notice tone="error">{shownError}</Notice>}
+      {choice.ready && choice.agents.length === 0 && (
         <Notice tone="info">
-          Attach a Claude account in{' '}
+          Attach a Claude or Codex account in{' '}
           <button type="button" className="underline" onClick={() => navigate({ name: 'settings', section: 'accounts' })}>
             Settings → Accounts
           </button>
           .
         </Notice>
       )}
-      {accounts.length > 0 && settings && (
+      {choice.agent && choice.settings && (
         <>
-          <Select
-            aria-label="Account"
-            value={accountId}
-            onValueChange={setAccountId}
-            options={accounts.map((a) => ({ value: a.id, label: `Claude · ${a.label}${a.isDefault ? ' ★' : ''}` }))}
-          />
-          <Select
-            aria-label="Model"
-            value={model}
-            onValueChange={setModel}
-            options={settings.models.claude.list.map((m) => ({ value: m, label: describeModel(offered, m).name }))}
-          />
+          <AgentFields choice={choice} variant="compact" />
           <Button
             variant="default"
             className="w-full"
-            onClick={() =>
-              api.createChat({ workspaceId: workspace.id, agent: 'claude', accountId, model }).then(onCreated, (e: unknown) => setError(errorText(e)))
-            }
+            disabled={!choice.account || !choice.model}
+            onClick={() => {
+              if (!choice.agent || !choice.account) return
+              api.createChat({ workspaceId: workspace.id, agent: choice.agent, accountId: choice.account.id, model: choice.model }).then(onCreated, (e: unknown) => setError(errorText(e)))
+            }}
           >
             Start chat
           </Button>

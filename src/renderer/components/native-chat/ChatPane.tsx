@@ -10,6 +10,7 @@ import { type ToolItem, toItems } from '../../lib/transcript'
 import { useChatUi } from '../../store/chat-ui'
 import { useRouter } from '../../store/router'
 import { Markdown } from '../docs-browser/Markdown'
+import { agentLabel } from '../../lib/agent-models'
 import { ApprovalCard } from './ApprovalCard'
 import { AccountBadge, ModelPicker, PermissionPicker } from './ComposerPickers'
 
@@ -54,6 +55,7 @@ function AssistantRow({ children }: { children: React.ReactNode }) {
 /** One chat, laid out like Orca's native chat: centered column, bubbles, quiet tool rows, composer. */
 export function ChatPane({ chat: initial }: { chat: Chat }) {
   const [chat, setChat] = useState(initial)
+  const agentName = agentLabel(chat.agent)
   const navigate = useRouter((s) => s.navigate)
   const [events, setEvents] = useState<ChatEvent[]>([])
   const [status, setStatus] = useState(chat.status)
@@ -161,7 +163,7 @@ export function ChatPane({ chat: initial }: { chat: Chat }) {
               <div className="mx-auto mb-3 flex size-9 items-center justify-center rounded-lg bg-secondary text-foreground/70">
                 <Sparkles className="size-4" />
               </div>
-              <p className="text-sm text-muted-foreground">Say what Claude should do in this workspace.</p>
+              <p className="text-sm text-muted-foreground">Say what {agentName} should do in this workspace.</p>
             </div>
           )}
           {blocks.map((block, i) =>
@@ -180,7 +182,7 @@ export function ChatPane({ chat: initial }: { chat: Chat }) {
                     case 'tool':
                       return <ToolRow key={j} item={item} />
                     case 'approval':
-                      return <ApprovalCard key={j} item={item} />
+                      return <ApprovalCard key={j} item={item} agent={chat.agent} />
                     case 'error':
                       return (
                         <div key={j} className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-red-200">
@@ -197,7 +199,7 @@ export function ChatPane({ chat: initial }: { chat: Chat }) {
           )}
           {running && (
             <div className="flex items-center gap-2 pl-9 text-xs text-muted-foreground">
-              <Loader2 className="size-3 animate-spin" /> {status === 'needs_approval' ? 'Waiting for your approval…' : 'Claude is working…'}
+              <Loader2 className="size-3 animate-spin" /> {status === 'needs_approval' ? 'Waiting for your approval…' : `${agentName} is working…`}
             </div>
           )}
         </div>
@@ -210,7 +212,7 @@ export function ChatPane({ chat: initial }: { chat: Chat }) {
             onClick={jumpToLatest}
             className="absolute -top-11 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border bg-popover px-3 py-1.5 text-xs text-foreground shadow-lg shadow-black/30 hover:bg-secondary"
           >
-            <ArrowDown className="size-3.5" /> {running ? 'Claude is working · jump to latest' : 'Jump to latest'}
+            <ArrowDown className="size-3.5" /> {running ? `${agentName} is working · jump to latest` : 'Jump to latest'}
           </button>
         )}
         <div className="mx-auto max-w-3xl">
@@ -222,7 +224,7 @@ export function ChatPane({ chat: initial }: { chat: Chat }) {
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKey}
               rows={2}
-              placeholder={running ? 'Claude is working…' : 'Message Claude (Enter to send, Shift+Enter for a new line)'}
+              placeholder={running ? `${agentName} is working…` : `Message ${agentName} (Enter to send, Shift+Enter for a new line)`}
               className="block max-h-60 min-h-14 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none"
             />
             <div className="flex items-center gap-2 px-2.5 pb-2.5">

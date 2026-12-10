@@ -19,6 +19,7 @@ import { DocsWatcher } from '../docs/watch'
 import { EventBus } from '../events/bus'
 import { registerEventRoutes } from '../events/routes'
 import { claudeAdapter } from '../native-chat/claude/adapter'
+import { codexAdapter } from '../native-chat/codex/adapter'
 import { ApprovalManager } from '../native-chat/approvals'
 import { registerChatRoutes } from '../native-chat/routes'
 import { ChatService } from '../native-chat/service'
@@ -95,7 +96,7 @@ export function createRuntimeApp(options: AppOptions): { app: Hono; chats: ChatS
     if (c.req.method !== 'GET' && c.res.ok && (path.startsWith('/api/tasks') || path.startsWith('/api/workspaces'))) bus.emit({ type: 'tasks.changed' })
   })
   registerSettingsRoutes(app, db)
-  registerAccountRoutes(app, db, new ModelCatalogs(db, options.modelListers ?? { claude: claudeAdapter.listModels }))
+  registerAccountRoutes(app, db, new ModelCatalogs(db, options.modelListers ?? { claude: claudeAdapter.listModels, codex: codexAdapter.listModels }))
   const connectors = new ConnectorService(db, new SecretStore(options.connectors?.secretsDir), options.connectors)
   registerConnectorRoutes(app, connectors)
   registerBreakdownRoutes(app, new BreakdownService(db, docs, connectors, options.breakdownAdapters ?? { claude: claudeAdapter }))
@@ -104,7 +105,7 @@ export function createRuntimeApp(options: AppOptions): { app: Hono; chats: ChatS
   registerProjectRoutes(app, db)
   registerDocsRoutes(app, docs)
   registerEventRoutes(app, bus)
-  const chats = options.chats ?? new ChatService(db, { claude: claudeAdapter })
+  const chats = options.chats ?? new ChatService(db, { claude: claudeAdapter, codex: codexAdapter })
   const tracker = new StatusTracker(db, bus, chats)
   registerWorkspaceRoutes(app, db, { setup: new SetupRunner(db, bus), status: tracker.statusOf })
   const approvals = new ApprovalManager(db, chats)

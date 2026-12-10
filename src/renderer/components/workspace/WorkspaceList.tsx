@@ -4,7 +4,7 @@ import { type Repo, type Workspace, isFinished } from '../../../shared/schemas'
 import { accountName } from '../../lib/accounts'
 import { cn } from '../../lib/cn'
 import { readPref, writePref } from '../../lib/local-pref'
-import { modelInfo } from '../../lib/models'
+import { agentColor, agentLabel, shortModelName } from '../../lib/agent-models'
 import { useAppEvents } from '../../store/events'
 import { useRouter } from '../../store/router'
 import { useModal } from '../../store/ui'
@@ -34,9 +34,9 @@ function WorkspaceRow({ ws, active, onClick }: { ws: Workspace; active: boolean;
         <span className="flex items-center gap-1 truncate text-xs leading-snug text-muted-foreground/70">
           {ws.agent ? (
             <>
-              <span className="size-1.5 shrink-0 rounded-full bg-[#d97757]" />
+              <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: agentColor(ws.agent.agent) }} />
               <span className="truncate" title={ws.agent.configDir ?? undefined}>
-                {modelInfo(ws.agent.model).name}
+                {agentLabel(ws.agent.agent)} {shortModelName(ws.agent.agent, ws.agent.model)}
                 {ws.agent.configDir && <span> · {accountName(ws.agent.accountLabel, ws.agent.configDir)}</span>}
               </span>
             </>

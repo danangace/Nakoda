@@ -54,7 +54,7 @@ function DocPathsEditor({ value, onChange }: { value: DocPath[]; onChange: (v: D
         Relative to the docs root. Every chat is told these locations for its workspace. Placeholders:{' '}
         <span className="font-mono">{BUILTIN_PLACEHOLDERS.join(' ')}</span>, plus any workflow field by its name, e.g.{' '}
         <span className="font-mono">{'{iteration}'}</span> or <span className="font-mono">{'{module}'}</span>. An empty one is left as is and
-        Claude asks for it.
+        the agent asks for it.
       </p>
     </div>
   )

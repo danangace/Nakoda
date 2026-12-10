@@ -2,6 +2,7 @@ import { Bell, TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Account } from '../../../shared/schemas'
 import { api } from '../../api/nakoda'
+import { agentLabel } from '../../lib/agent-models'
 import { notificationFor } from '../../lib/notify'
 import { isWarningStale } from '../../lib/usage'
 import { useAppEvents } from '../../store/events'
@@ -14,9 +15,9 @@ export function WorkspaceNotifier() {
   const navigate = useRouter((s) => s.navigate)
   useAppEvents((e) => {
     if (e.type !== 'workspace.status' || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
-    const body = notificationFor(e.status, document.hidden)
-    if (!body) return
     const ws = useWorkspaces.getState().workspaces.find((w) => w.id === e.workspaceId)
+    const body = notificationFor(e.status, document.hidden, ws?.agent ? agentLabel(ws.agent.agent) : undefined)
+    if (!body) return
     const n = new Notification(`Nakoda · ${ws?.name ?? 'workspace'}`, { body, tag: e.workspaceId })
     n.addEventListener('click', () => {
       window.focus()
@@ -78,7 +79,7 @@ export function AccountWarnings() {
         >
           <TriangleAlert size={12} className="mt-0.5 shrink-0" />
           <span>
-            Claude · {a.label}: {a.warning}
+            {agentLabel(a.agent)} · {a.label}: {a.warning}
           </span>
         </button>
       ))}

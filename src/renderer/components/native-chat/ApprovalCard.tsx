@@ -1,12 +1,14 @@
 import { ShieldAlert, ShieldCheck, ShieldX } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../api/nakoda'
+import type { AgentId } from '../../../shared/schemas'
+import { agentLabel } from '../../lib/agent-models'
 import { errorText } from '../../lib/errors'
 import type { ApprovalItem } from '../../lib/transcript'
 import { Button } from '@/components/ui/button'
 
 /** Approve / Deny card for a tool request (OQ-22), in Orca's quiet card style. */
-export function ApprovalCard({ item }: { item: ApprovalItem }) {
+export function ApprovalCard({ item, agent }: { item: ApprovalItem; agent: AgentId }) {
   const [error, setError] = useState<string | null>(null)
   const answer = (decision: 'allow' | 'deny') => api.answerApproval(item.id, decision).catch((e: unknown) => setError(errorText(e)))
 
@@ -24,7 +26,7 @@ export function ApprovalCard({ item }: { item: ApprovalItem }) {
       <div className="flex items-start gap-2">
         <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" />
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold text-foreground">Claude wants to use {item.tool}</div>
+          <div className="text-sm font-semibold text-foreground">{agentLabel(agent)} wants to use {item.tool}</div>
           <div className="mt-0.5 text-xs text-muted-foreground">{item.reason}</div>
         </div>
       </div>

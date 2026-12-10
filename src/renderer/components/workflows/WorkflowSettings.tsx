@@ -167,7 +167,7 @@ function Editor({
           />
         ))}
       </div>
-      <Field label="Instructions for Claude" hint="Sent with every message in workspaces using this workflow. Click a field to insert it.">
+      <Field label="Instructions for the agent" hint="Sent with every message in workspaces using this workflow. Click a field to insert it.">
         <ScriptArea rows={5} className="font-sans text-sm" value={draft.instructions} onChange={(e) => set({ instructions: e.target.value })} />
       </Field>
       {draft.fields.length > 0 && (
