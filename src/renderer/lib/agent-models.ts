@@ -1,14 +1,14 @@
 import type { AgentId, ModelOption, Settings } from '../../shared/schemas'
 import { modelInfo } from './models'
 
-/** The model ids a chat on this agent may pick: Claude's are the ones switched on in Settings → Models; Codex's are what the login offers. */
+/** The model ids a chat on this agent may pick: the ones switched on in Settings → Models; before anything is saved for Codex, all its login offers. */
 export function modelChoices(agent: AgentId, settings: Settings | null, offered: ModelOption[]): string[] {
-  return agent === 'claude' ? (settings?.models.claude.list ?? []) : offered.map((m) => m.value)
+  return settings?.models[agent]?.list ?? offered.map((m) => m.value)
 }
 
-/** The model a new chat starts on (Claude: the Settings default; Codex: the login's first model). */
+/** The model a new chat starts on: the ★ in Settings → Models, else the login's first model. */
 export function defaultModel(agent: AgentId, settings: Settings | null, offered: ModelOption[]): string {
-  return agent === 'claude' ? (settings?.models.claude.default ?? '') : (offered[0]?.value ?? '')
+  return settings?.models[agent]?.default ?? offered[0]?.value ?? ''
 }
 
 export const agentLabel = (agent: AgentId): string => (agent === 'codex' ? 'Codex' : 'Claude')

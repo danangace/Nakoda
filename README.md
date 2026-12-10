@@ -136,7 +136,7 @@ The full walkthrough, with troubleshooting, is in **[docs/getting-started.md](do
 | Helix connector (list, transfer, subtasks, update) | Available | the only ticket system so far |
 | Claude accounts and usage limits | Available | |
 | Codex accounts: attach, status, usage limits | Available | |
-| Chat with Codex in a workspace | Beta | text chat, tool calls and approvals, model and effort pickers, resume. After a restart the transcript is not reloaded (history reader pending) |
+| Chat with Codex in a workspace | Beta | text chat, tool calls and approvals, model and effort pickers, resume. History is reloaded after a restart; breakdown drafts can use Codex |
 | Other ticket systems (Jira, Linear, GitHub Issues) | Planned | the connector seam exists, only Helix is built |
 | Claude reads live Helix ticket details on its own | Planned | today it gets the ticket key and your workflow fields |
 | Install from a package registry (`npm i -g @danangace/nakoda`) | In progress | builds and runs from a packed tarball; first publish pending |

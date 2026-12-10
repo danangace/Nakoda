@@ -2,7 +2,7 @@ import { dirname } from 'node:path/posix'
 import { z } from 'zod/v4'
 import { PARENT_TYPES_FOR_SUBTASKS } from '../../shared/breakdown'
 import { type OpenQuestionsReport, parseOpenQuestions } from '../../shared/open-questions'
-import type { AgentId } from '../../shared/schemas'
+import { AgentId } from '../../shared/schemas'
 import { defaultAccount } from '../accounts/service'
 import type { ConnectorService } from '../connectors/service'
 import type { DocsService } from '../docs/service'
@@ -23,6 +23,7 @@ const DraftInput = z.object({
   key: z.string().regex(/^[A-Za-z0-9_-]+$/, 'That is not a ticket key'),
   docPath: z.string().min(1).endsWith('.md', 'Pick a markdown document'),
   hint: z.string().max(2000).optional(),
+  agent: AgentId.default('claude'),
 })
 
 const SourceInput = z.object({ connectorId: z.string().min(1), key: z.string().min(1), docPath: z.string().min(1), created: z.number().int().min(0).max(200) })
@@ -74,10 +75,11 @@ export class BreakdownService {
   async draft(raw: unknown): Promise<Draft> {
     const parsed = DraftInput.safeParse(raw)
     if (!parsed.success) throw new UserError('invalid_draft', parsed.error.issues[0]?.message ?? 'Invalid request')
-    const { connectorId, key, docPath, hint } = parsed.data
-    const account = defaultAccount(this.db, 'claude')
-    if (!account) throw new UserError('no_account', 'Add a Claude account in Settings → Accounts first', 409)
-    const adapter = this.adapters.claude
+    const { connectorId, key, docPath, hint, agent } = parsed.data
+    const name = agent === 'codex' ? 'Codex' : 'Claude'
+    const account = defaultAccount(this.db, agent)
+    if (!account) throw new UserError('no_account', `Add a ${name} account in Settings → Accounts first`, 409)
+    const adapter = this.adapters[agent]
     if (!adapter?.complete) throw new UserError('draft_unsupported', 'Drafting is not available for this agent', 409)
 
     const spec = this.docs.read(docPath)
@@ -95,13 +97,13 @@ export class BreakdownService {
       hint,
     })
     const settings = getSettings(this.db)
-    const model = settings.models.claude.default
+    const model = settings.models[agent]?.default ?? ''
     let answer: string
     try {
       answer = await adapter.complete({ configDir: account.configDir, model, effort: settings.chatDefaults.effort, system: request.system, prompt: request.prompt, signal: AbortSignal.timeout(DRAFT_TIMEOUT_MS) })
     } catch (e) {
-      const message = e instanceof Error ? e.message : 'Claude did not answer'
-      throw new UserError(/logged in|login|auth/i.test(message) ? 'draft_auth' : 'draft_failed', `Claude could not draft this: ${message}`, 409)
+      const message = e instanceof Error ? e.message : `${name} did not answer`
+      throw new UserError(/logged in|login|auth/i.test(message) ? 'draft_auth' : 'draft_failed', `${name} could not draft this: ${message}`, 409)
     }
     return { ...cleanDraft(answer), truncated: request.truncated, model, account: account.label, rules: rules.from }
   }

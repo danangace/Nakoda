@@ -1,8 +1,9 @@
 import { Loader2, RefreshCw, Star } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import type { Account, Effort, ModelCatalog, ModelOption, PermissionMode, Settings } from '../../../shared/schemas'
+import type { Account, AgentId, Effort, ModelCatalog, ModelOption, PermissionMode, Settings } from '../../../shared/schemas'
 import { api } from '../../api/nakoda'
 import { accountName } from '../../lib/accounts'
+import { agentLabel } from '../../lib/agent-models'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errors'
 import { EFFORTS, PERMISSIONS } from '../../lib/models'
@@ -53,12 +54,13 @@ function ModelRow({
 }
 
 /**
- * Settings → Models: the models an account may use come from Claude Code itself; you only switch
- * them on or off. Switched-on models are what the chat's model picker offers; ★ = default.
+ * Settings → Models: the models an account may use come from the agent itself (Claude Code, Codex); you
+ * only switch them on or off, per agent. Switched-on models are what the chat's model picker offers; ★ = default.
  */
 export function ModelSettings() {
   const [settings, setSettings] = useState<Settings | null>(null)
-  const [accounts, setAccounts] = useState<Account[]>([])
+  const [allAccounts, setAllAccounts] = useState<Account[]>([])
+  const [agent, setAgent] = useState<AgentId>('claude')
   const [accountId, setAccountId] = useState('')
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null)
   const [loading, setLoading] = useState(false)
@@ -67,11 +69,18 @@ export function ModelSettings() {
   useEffect(() => {
     Promise.all([api.getSettings(), api.listAccounts()]).then(([s, a]) => {
       setSettings(s)
-      const claude = a.filter((x) => x.agent === 'claude')
-      setAccounts(claude)
-      setAccountId((claude.find((x) => x.isDefault) ?? claude[0])?.id ?? '')
+      setAllAccounts(a)
+      const first = a.some((x) => x.agent === 'claude') ? 'claude' : (a[0]?.agent ?? 'claude')
+      setAgent(first)
     }, (e: unknown) => setMessage(errorText(e)))
   }, [])
+  const accounts = allAccounts.filter((a) => a.agent === agent)
+  // Each agent starts on its default account; switching agent drops the list shown for the other one.
+  useEffect(() => {
+    setCatalog(null)
+    setAccountId((accounts.find((x) => x.isDefault) ?? accounts[0])?.id ?? '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agent, allAccounts])
 
   const loadModels = useCallback((id: string, refresh = false) => {
     if (!id) return
@@ -89,8 +98,10 @@ export function ModelSettings() {
 
   if (!settings) return message ? <Notice tone="error">{message}</Notice> : null
 
-  const claude = settings.models.claude
-  const setModels = (list: string[], def: string) => setSettings({ ...settings, models: { ...settings.models, claude: { list, default: def } } })
+  const name = agentLabel(agent)
+  // Codex has no saved list until you switch something: then everything its login offers is on.
+  const claude = settings.models[agent] ?? { list: (catalog?.models ?? []).map((m) => m.value), default: catalog?.models[0]?.value ?? '' }
+  const setModels = (list: string[], def: string) => setSettings({ ...settings, models: { ...settings.models, [agent]: { list, default: def } } })
   const toggle = (value: string, on: boolean) => {
     if (on) return setModels([...claude.list.filter((m) => m !== value), value], claude.default)
     const list = claude.list.filter((m) => m !== value)
@@ -116,7 +127,7 @@ export function ModelSettings() {
 
   return (
     <Card
-      title="Models · Claude"
+      title={`Models · ${name}`}
       actions={
         <Button variant="default" onClick={save}>
           Save
@@ -125,11 +136,18 @@ export function ModelSettings() {
     >
       {message && <Notice tone="error">{message}</Notice>}
       <p className="text-xs text-muted-foreground">
-        The list comes from your Claude account. Switch on the models you want in the chat's model picker; ★ is the default for new
+        The list comes from your {name} account. Switch on the models you want in the chat's model picker; ★ is the default for new
         chats.
       </p>
+      <Select
+        aria-label="Agent"
+        className="w-40"
+        value={agent}
+        onValueChange={(v) => setAgent(v as AgentId)}
+        options={(['claude', 'codex'] as const).map((id) => ({ value: id, label: agentLabel(id) }))}
+      />
       {accounts.length === 0 ? (
-        <Notice tone="info">Attach a Claude account in Settings → Accounts to see its models.</Notice>
+        <Notice tone="info">Attach a {name} account in Settings → Accounts to see its models.</Notice>
       ) : (
         <div className="flex items-center gap-2">
           {accounts.length > 1 && (
@@ -143,12 +161,12 @@ export function ModelSettings() {
           )}
           {accounts.length === 1 && account && <span className="text-sm text-foreground/80">{accountName(account.label, account.configDir)}</span>}
           <span className="ml-auto text-xs text-muted-foreground">{catalog && !loading && `Updated ${timeAgo(catalog.fetchedAt, Date.now())}`}</span>
-          <Button variant="ghost" disabled={loading || !accountId} onClick={() => loadModels(accountId, true)} title="Ask Claude Code again">
+          <Button variant="ghost" disabled={loading || !accountId} onClick={() => loadModels(accountId, true)} title={`Ask ${name} again`}>
             {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Refresh
           </Button>
         </div>
       )}
-      {loading && !catalog && <p className="text-sm text-muted-foreground">Asking Claude Code which models this account can use…</p>}
+      {loading && !catalog && <p className="text-sm text-muted-foreground">Asking {name} which models this account can use…</p>}
       <ul className="space-y-1.5">
         {offered.map((m) => (
           <ModelRow
@@ -185,7 +203,7 @@ export function ModelSettings() {
               className="w-40"
               value={settings.chatDefaults.effort ?? 'default'}
               onValueChange={(v) => setDefaults({ effort: v === 'default' ? null : (v as Effort) })}
-              options={[{ value: 'default', label: "Claude's default" }, ...EFFORTS.map((e) => ({ value: e.id, label: e.label }))]}
+              options={[{ value: 'default', label: "The agent's default" }, ...EFFORTS.map((e) => ({ value: e.id, label: e.label }))]}
             />
           </label>
           <label className="flex items-center gap-2 text-sm text-foreground/80">

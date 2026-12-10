@@ -167,7 +167,7 @@ export const api = {
   connectorTicket: (id: string, key: string) =>
     request('GET', `/api/connectors/${id}/tickets/${encodeURIComponent(key)}`, z.object({ key: z.string(), title: z.string(), type: z.string(), status: z.string(), board: z.string().nullable(), url: z.string() })),
   breakdownSpecCheck: (path: string) => request('GET', `/api/breakdown/spec-check?path=${encodeURIComponent(path)}`, SpecCheck),
-  breakdownDraft: (input: { connectorId: string; key: string; docPath: string; hint?: string }) => request('POST', '/api/breakdown/draft', BreakdownDraft, input),
+  breakdownDraft: (input: { connectorId: string; key: string; docPath: string; hint?: string; agent?: AgentId }) => request('POST', '/api/breakdown/draft', BreakdownDraft, input),
   breakdownSource: (connectorId: string, key: string) => request('GET', `/api/breakdown/source?connectorId=${encodeURIComponent(connectorId)}&key=${encodeURIComponent(key)}`, BreakdownSource.nullable()),
   saveBreakdownSource: (input: { connectorId: string; key: string; docPath: string; created: number }) => request('PUT', '/api/breakdown/source', BreakdownSource, input),
   connectorOwner: (id: string) => request('GET', `/api/connectors/${id}/me`, z.object({ id: z.number(), name: z.string(), username: z.string() })),

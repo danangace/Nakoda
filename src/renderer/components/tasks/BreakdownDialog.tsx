@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { MAX_SUBTASKS, PARENT_TYPES_FOR_SUBTASKS, checkRow, extractBreakdown, findSimilar, formatSubtaskList, normalizeTitle, parseSubtaskList } from '../../../shared/breakdown'
 import type { Connector, SubtaskDraft, WriteOutcome, WritePreview } from '../../../shared/connectors'
-import type { DocNodeT } from '../../../shared/schemas'
+import type { AgentId, DocNodeT } from '../../../shared/schemas'
 import { type BreakdownSource, type DocFile, type SpecCheck, api } from '../../api/nakoda'
+import { agentLabel } from '../../lib/agent-models'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errors'
 import { wikiToMarkdown } from '../../lib/wiki'
@@ -12,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '../ui/CheckboxField'
 import { Field, Notice } from '../ui/Field'
 import { Input } from '@/components/ui/input'
+import { Select } from '../ui/SelectInput'
 import { Textarea } from '@/components/ui/textarea'
 import { Modal } from '../ui/Modal'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -36,6 +38,18 @@ const pointsOf = (s: string): number | null => (s.trim() === '' ? null : Number(
  */
 export function BreakdownDialog({ connector, ticketKey, onClose, onDone }: { connector: Connector; ticketKey: string; onClose: () => void; onDone?: () => void }) {
   const [step, setStep] = useState<Step>('source')
+  // Which agent drafts from a spec; only offered when more than one has an account.
+  const [draftAgent, setDraftAgent] = useState<AgentId>('claude')
+  const [draftAgents, setDraftAgents] = useState<AgentId[]>(['claude'])
+  useEffect(() => {
+    void api.listAccounts().then((accounts) => {
+      const have = (['claude', 'codex'] as const).filter((id) => accounts.some((a) => a.agent === id))
+      if (have.length > 0) {
+        setDraftAgents(have)
+        setDraftAgent((cur) => (have.includes(cur) ? cur : (have[0] ?? cur)))
+      }
+    }, () => undefined)
+  }, [])
   const [parent, setParent] = useState<Parent | null>(null)
   const [existing, setExisting] = useState<{ key: string; title: string }[]>([])
   const [me, setMe] = useState<{ id: number; name: string } | null>(null)
@@ -141,14 +155,14 @@ export function BreakdownDialog({ connector, ticketKey, onClose, onDone }: { con
 
   const draftWithClaude = async () => {
     if (!doc) return
-    if (text.trim() && !(await confirm({ title: 'Replace the list with a draft?', description: 'What you wrote in the list is replaced by Claude’s draft.', confirmLabel: 'Replace' }))) return
+    if (text.trim() && !(await confirm({ title: 'Replace the list with a draft?', description: `What you wrote in the list is replaced by ${agentLabel(draftAgent)}’s draft.`, confirmLabel: 'Replace' }))) return
     setDrafting(true)
     setError(null)
     try {
-      const result = await api.breakdownDraft({ connectorId: connector.id, key: ticketKey, docPath: doc.path, ...(instruction.trim() ? { hint: instruction.trim() } : {}) })
+      const result = await api.breakdownDraft({ connectorId: connector.id, key: ticketKey, docPath: doc.path, ...(instruction.trim() ? { hint: instruction.trim() } : {}), agent: draftAgent })
       setText(result.text)
       setTruncated(result.truncated)
-      setDrafted(`Drafted by Claude (${result.model}, account ${result.account}). Read it and fix what is off before you continue.`)
+      setDrafted(`Drafted by ${agentLabel(draftAgent)} (${result.model || 'default model'}, account ${result.account}). Read it and fix what is off before you continue.`)
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -300,15 +314,16 @@ export function BreakdownDialog({ connector, ticketKey, onClose, onDone }: { con
               <div className="space-y-3">
                 {source === 'spec' && (
                   <div className="space-y-1.5 rounded-md border border-border p-2.5">
-                    <Input aria-label="Instruction for Claude" placeholder="Optional: e.g. the API already exists, no [BE] work" value={instruction} onChange={(e) => setInstruction(e.target.value)} />
+                    {draftAgents.length > 1 && <Select aria-label="Draft with" className="w-40" value={draftAgent} onValueChange={(v) => setDraftAgent(v as AgentId)} options={draftAgents.map((id) => ({ value: id, label: agentLabel(id) }))} />}
+                    <Input aria-label={`Instruction for ${agentLabel(draftAgent)}`} placeholder="Optional: e.g. the API already exists, no [BE] work" value={instruction} onChange={(e) => setInstruction(e.target.value)} />
                     <Button variant="secondary" data-testid="draft-with-claude" disabled={!doc || drafting} onClick={() => void draftWithClaude()}>
-                      {drafting ? 'Drafting… (about a minute)' : 'Draft with Claude'}
+                      {drafting ? 'Drafting… (about a minute)' : `Draft with ${agentLabel(draftAgent)}`}
                     </Button>
-                    {!doc && <p className="text-xs text-muted-foreground">Pick the spec first. Claude reads it with the ticket and the subtasks that already exist; nothing is sent to Helix.</p>}
+                    {!doc && <p className="text-xs text-muted-foreground">Pick the spec first. The agent reads it with the ticket and the subtasks that already exist; nothing is sent to Helix.</p>}
                   </div>
                 )}
                 {drafted && <Notice tone="info">{drafted}</Notice>}
-                {truncated && <Notice tone="error">The spec is very long and was cut before Claude read it. Check that nothing important was left out.</Notice>}
+                {truncated && <Notice tone="error">The spec is very long and was cut before the agent read it. Check that nothing important was left out.</Notice>}
                 <Field label="Subtasks" hint={FORMAT_HINT}>
                   <Textarea aria-label="Subtasks" rows={wide ? 14 : 8} placeholder={EXAMPLE} className="field-sizing-fixed resize-y font-mono text-xs md:text-xs" value={text} onChange={(e) => setText(e.target.value)} />
                 </Field>

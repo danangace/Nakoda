@@ -99,7 +99,7 @@ export function createRuntimeApp(options: AppOptions): { app: Hono; chats: ChatS
   registerAccountRoutes(app, db, new ModelCatalogs(db, options.modelListers ?? { claude: claudeAdapter.listModels, codex: codexAdapter.listModels }))
   const connectors = new ConnectorService(db, new SecretStore(options.connectors?.secretsDir), options.connectors)
   registerConnectorRoutes(app, connectors)
-  registerBreakdownRoutes(app, new BreakdownService(db, docs, connectors, options.breakdownAdapters ?? { claude: claudeAdapter }))
+  registerBreakdownRoutes(app, new BreakdownService(db, docs, connectors, options.breakdownAdapters ?? { claude: claudeAdapter, codex: codexAdapter }))
   registerWorkflowRoutes(app, db)
   registerTaskRoutes(app, db)
   registerProjectRoutes(app, db)

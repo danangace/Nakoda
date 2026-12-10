@@ -1,5 +1,8 @@
 import { codexEnv } from '../../accounts/env'
 import type { AdapterEvent, AgentAdapter, Turn, TurnOptions } from '../types'
+import { tmpdir } from 'node:os'
+import type { CompleteOptions } from '../types'
+import { readCodexHistory } from './history'
 import { classifyError, mapCodexNotification, modelsFromList, toolRequestFor } from './map'
 import { CodexRpc } from './rpc'
 
@@ -13,6 +16,8 @@ type Obj = Record<string, unknown>
  */
 export const codexAdapter: AgentAdapter = {
   agent: 'codex',
+  readHistory: readCodexHistory,
+  complete: completeCodex,
   startTurn(options: TurnOptions): Turn {
     let stopped = false
     let threadId = ''
@@ -117,4 +122,60 @@ export const codexAdapter: AgentAdapter = {
       rpc.close()
     }
   },
+}
+
+/**
+ * One answer to one prompt, for a login: a throw-away thread from an empty temp folder, read-only, never
+ * asking (`never` + `read-only` means it cannot run anything that needs a click), not saved.
+ */
+export async function completeCodex(options: CompleteOptions): Promise<string> {
+  let answer = ''
+  let resolveDone: () => void = () => {}
+  let rejectDone: (e: Error) => void = () => {}
+  const finished = new Promise<void>((resolve, reject) => {
+    resolveDone = resolve
+    rejectDone = reject
+  })
+  const rpc: CodexRpc = new CodexRpc(
+    codexEnv(options.configDir),
+    tmpdir(),
+    (method, params) => {
+      if (method === 'item/completed') {
+        const item = (params.item ?? {}) as Obj
+        if (item.type === 'agentMessage' && typeof item.text === 'string' && item.text.trim()) answer = item.text
+      }
+      if (method === 'turn/completed') {
+        const turn = (params.turn ?? {}) as Obj
+        if (turn.status === 'completed') resolveDone()
+        else rejectDone(new Error(String((turn.error as Obj | undefined)?.message ?? `Codex did not finish the answer (${String(turn.status)}).`)))
+      }
+    },
+    (id) => rpc.respondError(id, 'A draft uses no tools.'),
+    (reason) => rejectDone(new Error(reason)),
+  )
+  const abort = () => rpc.close()
+  options.signal?.addEventListener('abort', abort, { once: true })
+  try {
+    await rpc.initialize()
+    const thread = await rpc.request<{ thread: { id: string } }>('thread/start', {
+      cwd: tmpdir(),
+      model: options.model || null,
+      approvalPolicy: 'never',
+      sandbox: 'read-only',
+      ephemeral: true,
+      baseInstructions: options.system,
+    })
+    await rpc.request('turn/start', {
+      threadId: thread.thread.id,
+      input: [{ type: 'text', text: options.prompt, text_elements: [] }],
+      model: options.model || null,
+      effort: options.effort,
+    })
+    await finished
+    if (!answer) throw new Error('Codex ended without an answer.')
+    return answer
+  } finally {
+    options.signal?.removeEventListener('abort', abort)
+    rpc.close()
+  }
 }
