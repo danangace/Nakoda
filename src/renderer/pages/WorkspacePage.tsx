@@ -288,6 +288,70 @@ function SetupLog({ workspace }: { workspace: Workspace }) {
  * One block of the right panel. With an `id` it folds, and remembers whether you left it open
  * (per browser); `summary` is the one line that stays visible while it is folded.
  */
+/** The merge/pull request of this branch: filled in when an agent creates one, or paste it yourself. */
+function MergeRequestDetails({ workspace, onChange }: { workspace: Workspace; onChange: (ws: Workspace) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(workspace.mrUrl ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const save = (url: string | null) =>
+    api.setWorkspaceMr(workspace.id, url).then(
+      (ws) => {
+        onChange(ws)
+        setEditing(false)
+        setError(null)
+      },
+      (e: unknown) => setError(errorText(e)),
+    )
+  if (editing || !workspace.mrUrl) {
+    return (
+      <form
+        className="space-y-1.5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (value.trim()) void save(value.trim())
+        }}
+      >
+        <input
+          aria-label="Merge request link"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="Paste the merge request link"
+          className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs"
+        />
+        {error && <div className="text-xs text-destructive">{error}</div>}
+        <div className="flex gap-2 text-xs">
+          <button type="submit" className="rounded px-1.5 py-0.5 text-foreground hover:bg-secondary">Save</button>
+          {editing && <button type="button" onClick={() => setEditing(false)} className="rounded px-1.5 py-0.5 text-muted-foreground hover:bg-secondary">Cancel</button>}
+        </div>
+        {!workspace.mrUrl && <div className="text-xs text-muted-foreground">Filled in automatically when an agent creates one.</div>}
+      </form>
+    )
+  }
+  return (
+    <div className="space-y-1.5">
+      <a href={workspace.mrUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 break-all text-xs text-primary hover:underline">
+        <ExternalLink className="size-3.5 shrink-0" /> {mrLabel(workspace.mrUrl)}
+      </a>
+      <div className="flex gap-2 text-xs text-muted-foreground">
+        <button type="button" onClick={() => { setValue(workspace.mrUrl ?? ''); setEditing(true) }} className="rounded px-1.5 py-0.5 hover:bg-secondary">Change</button>
+        <button type="button" onClick={() => void save(null)} className="rounded px-1.5 py-0.5 hover:bg-secondary">Remove</button>
+      </div>
+    </div>
+  )
+}
+
+/** `!12` for GitLab, `#12` for GitHub. */
+function mrShort(url: string): string {
+  const m = /\/merge_requests\/(\d+)/.exec(url)
+  if (m) return `!${m[1]}`
+  const pr = /\/pull\/(\d+)/.exec(url)
+  return pr ? `#${pr[1]}` : url
+}
+
+function mrLabel(url: string): string {
+  return `${url.includes('/pull/') ? 'Pull' : 'Merge'} request ${mrShort(url)}`
+}
+
 function DetailsSection({
   title,
   action,
@@ -410,6 +474,9 @@ function DetailsPanel({ workspace, onEdit, onChange }: { workspace: Workspace; o
       >
         <TicketDetails workspace={workspace} />
       </DetailsSection>
+      <DetailsSection id="mr" title="Merge request" summary={workspace.mrUrl ? mrShort(workspace.mrUrl) : undefined}>
+        <MergeRequestDetails key={workspace.mrUrl ?? ''} workspace={workspace} onChange={onChange} />
+      </DetailsSection>
       <DetailsSection id="docs" title="Docs">
         <DocLocations workspace={workspace} onEdit={onEdit} />
       </DetailsSection>
@@ -467,6 +534,11 @@ export function WorkspacePage({ id, chats }: { id: string; chats?: (ws: Workspac
         <span className="truncate font-mono text-xs text-muted-foreground/70">{workspace.branch}</span>
         {workspace.workflowId && <WorkflowChip workflowId={workspace.workflowId} />}
         {workspace.lifecycle && <LifecycleBadge lifecycle={workspace.lifecycle} />}
+        {workspace.mrUrl && (
+          <a href={workspace.mrUrl} target="_blank" rel="noreferrer" title={workspace.mrUrl} className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-primary hover:bg-secondary">
+            <ExternalLink className="size-3" /> MR {mrShort(workspace.mrUrl)}
+          </a>
+        )}
         <span className="text-xs text-muted-foreground">{STATUS_LABEL[workspace.status]}</span>
         <button
           type="button"

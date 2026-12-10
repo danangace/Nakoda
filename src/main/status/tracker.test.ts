@@ -3,6 +3,7 @@ import type { AppEvent } from '../../shared/events'
 import { getAccount } from '../accounts/service'
 import { EventBus } from '../events/bus'
 import { chatFixture, fakeAdapter } from '../native-chat/testing'
+import { getWorkspace } from '../workspaces/service'
 import { StatusTracker, aggregate } from './tracker'
 
 describe('aggregate', () => {
@@ -69,5 +70,24 @@ describe('usage', () => {
       ['seven_day', 0.46],
     ])
     expect(seen.filter((e) => e.type === 'account.usage')).toHaveLength(2)
+  })
+
+  it('saves the link of a merge request an agent creates, and ignores one it only reads', async () => {
+    const adapter = fakeAdapter(async (_o, emit) => {
+      emit({ type: 'tool.started', toolUseId: 'a', name: 'Bash', summary: 'glab mr view 3' })
+      emit({ type: 'tool.result', toolUseId: 'a', isError: false, summary: '', mrUrl: 'https://gitlab.com/g/p/-/merge_requests/3' })
+      emit({ type: 'tool.started', toolUseId: 'b', name: 'Bash', summary: 'glab mr create --fill' })
+      emit({ type: 'tool.result', toolUseId: 'b', isError: false, summary: '', mrUrl: 'https://gitlab.com/g/p/-/merge_requests/12' })
+      emit({ type: 'turn.done', ok: true, numTurns: 1 })
+    })
+    const { db, service, chat, ws } = await chatFixture(adapter)
+    const bus = new EventBus()
+    const seen: AppEvent[] = []
+    bus.subscribe((e) => seen.push(e))
+    new StatusTracker(db, bus, service)
+    service.send(chat.id, 'open an mr')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(getWorkspace(db, ws.id).mrUrl).toBe('https://gitlab.com/g/p/-/merge_requests/12')
+    expect(seen).toContainEqual({ type: 'tasks.changed' })
   })
 })

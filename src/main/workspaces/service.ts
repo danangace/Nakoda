@@ -22,6 +22,7 @@ type WorkspaceRow = {
   base: string
   worktree_path: string
   stage: string
+  mr_url: string | null
   lifecycle: Lifecycle | null
   setup_status: Workspace['setupStatus']
   created_at: string
@@ -74,6 +75,7 @@ const toWorkspace = (db: Db, r: WorkspaceRow, status: StatusLookup, agent: Works
   setupStatus: r.setup_status,
   status: status(r.id),
   ...lifecycleOf(db, r),
+  mrUrl: r.mr_url,
   agent,
   createdAt: r.created_at,
   archivedAt: r.archived_at,
@@ -212,4 +214,13 @@ export function setLifecycle(db: Db, id: string, input: unknown, status: StatusL
     db.prepare('UPDATE workspaces SET lifecycle = ? WHERE id = ?').run(parsed.data.lifecycle, id)
   }
   return getWorkspace(db, id, status)
+}
+
+/** Remember (or clear) the merge/pull request link of a workspace. Returns whether it changed. */
+export function setMergeRequestUrl(db: Db, id: string, url: string | null): boolean {
+  const row = db.prepare('SELECT mr_url FROM workspaces WHERE id = ?').get(id) as { mr_url: string | null } | undefined
+  if (!row) throw new UserError('workspace_not_found', 'Workspace not found', 404)
+  if (row.mr_url === url) return false
+  db.prepare('UPDATE workspaces SET mr_url = ? WHERE id = ?').run(url, id)
+  return true
 }

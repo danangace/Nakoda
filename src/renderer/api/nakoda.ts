@@ -123,6 +123,7 @@ export const api = {
   updateWorkspace: (id: string, input: WorkspaceUpdate) => request('PATCH', `${API.workspaces}/${id}`, Workspace, input),
   setWorkspaceLifecycle: (id: string, lifecycle: Lifecycle) =>
     request('PUT', `${API.workspaces}/${id}/lifecycle`, Workspace, { lifecycle }),
+  setWorkspaceMr: (id: string, url: string | null) => request('PUT', `${API.workspaces}/${id}/mr`, Workspace, { url }),
   archiveWorkspace: (id: string, options: { deleteBranch: boolean; force: boolean }) =>
     request('POST', `${API.workspaces}/${id}/archive`, Ok, options),
   setupLog: (id: string) => request('GET', `${API.workspaces}/${id}/setup-log`, z.object({ log: z.string() })),

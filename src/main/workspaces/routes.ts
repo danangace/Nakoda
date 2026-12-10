@@ -2,7 +2,9 @@ import type { Hono } from 'hono'
 import { API } from '../../shared/api'
 import type { Db } from '../sqlite/db'
 import { archiveWorkspace } from './archive'
-import { type StatusLookup, createWorkspace, getWorkspace, listWorkspaces, setLifecycle, updateWorkspace } from './service'
+import { UserError } from '../errors'
+import { parseMergeRequestUrl } from '../../shared/merge-request'
+import { type StatusLookup, createWorkspace, getWorkspace, listWorkspaces, setLifecycle, setMergeRequestUrl, updateWorkspace } from './service'
 import type { SetupRunner } from './setup-runner'
 
 export type WorkspaceHooks = { status?: StatusLookup; setup?: SetupRunner }
@@ -16,6 +18,14 @@ export function registerWorkspaceRoutes(app: Hono, db: Db, hooks: WorkspaceHooks
   })
   app.patch(`${API.workspaces}/:id`, async (c) => c.json(updateWorkspace(db, c.req.param('id'), await c.req.json(), hooks.status)))
   app.put(`${API.workspaces}/:id/lifecycle`, async (c) => c.json(setLifecycle(db, c.req.param('id'), await c.req.json(), hooks.status)))
+  app.put(`${API.workspaces}/:id/mr`, async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { url?: string | null }
+    const raw = body.url?.trim()
+    const url = raw ? parseMergeRequestUrl(raw) : null
+    if (raw && !url) throw new UserError('invalid_mr_url', 'Paste the merge request or pull request link (…/merge_requests/12 or …/pull/12)')
+    setMergeRequestUrl(db, c.req.param('id'), url)
+    return c.json(getWorkspace(db, c.req.param('id'), hooks.status))
+  })
   app.post(`${API.workspaces}/:id/archive`, async (c) => {
     await archiveWorkspace(db, c.req.param('id'), await c.req.json().catch(() => ({})))
     return c.json({ ok: true })

@@ -1,4 +1,5 @@
 import type { AdapterEvent } from '../types'
+import { findMergeRequestUrl } from '../../../shared/merge-request'
 import { summarizeTool } from '../summarize'
 
 /** Loose view of SDK messages: only the fields Nakoda reads (keeps the SDK out of the mapper). */
@@ -32,6 +33,11 @@ const asText = (content: unknown): string => {
 
 const short = (text: string, max = 300) => (text.length > max ? `${text.slice(0, max)}…` : text)
 
+const toolResult = (toolUseId: string, isError: boolean, text: string): AdapterEvent => {
+  const mrUrl = isError ? null : findMergeRequestUrl(text)
+  return { type: 'tool.result', toolUseId, isError, summary: short(text), ...(mrUrl ? { mrUrl } : {}) }
+}
+
 const isRateLimit = (text: string) => /rate limit|usage limit|limit reached|too many requests|\b429\b/i.test(text)
 const isAuth = (text: string) => /not logged in|please run \/login|invalid api key|authentication|unauthorized|\b401\b/i.test(text)
 
@@ -57,7 +63,7 @@ export function mapClaudeMessage(msg: SdkLike): AdapterEvent[] {
       const blocks = Array.isArray(msg.message?.content) ? msg.message.content : []
       return blocks.flatMap((b): AdapterEvent[] =>
         b.type === 'tool_result' && b.tool_use_id
-          ? [{ type: 'tool.result', toolUseId: b.tool_use_id, isError: b.is_error === true, summary: short(asText(b.content)) }]
+          ? [toolResult(b.tool_use_id, b.is_error === true, asText(b.content))]
           : [],
       )
     }

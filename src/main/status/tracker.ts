@@ -2,8 +2,10 @@ import { type ChatEvent, RATE_LIMIT_PREFIX } from '../../shared/events'
 import type { ChatStatus, WorkspaceStatus } from '../../shared/schemas'
 import { saveAccountUsage, setAccountWarning } from '../accounts/service'
 import type { EventBus } from '../events/bus'
+import { createsMergeRequest } from '../../shared/merge-request'
 import type { ChatService } from '../native-chat/service'
 import type { Db } from '../sqlite/db'
+import { setMergeRequestUrl } from '../workspaces/service'
 
 /** Most urgent first: a workspace shows the most urgent state of its chats (AC-N1). */
 const PRIORITY: WorkspaceStatus[] = ['needs_approval', 'working', 'error', 'waiting', 'done', 'idle']
@@ -19,6 +21,8 @@ export function aggregate(statuses: ChatStatus[]): WorkspaceStatus {
  */
 export class StatusTracker {
   private last = new Map<string, WorkspaceStatus>()
+  /** Tool calls that create a merge/pull request; only their output is trusted as "the" MR link. */
+  private creating = new Set<string>()
 
   constructor(
     private db: Db,
@@ -47,6 +51,10 @@ export class StatusTracker {
       | undefined
     if (!chat) return
 
+    if (event.type === 'tool.started' && createsMergeRequest(event.name, event.summary)) this.creating.add(event.toolUseId)
+    if (event.type === 'tool.result' && this.creating.delete(event.toolUseId) && event.mrUrl) {
+      if (setMergeRequestUrl(this.db, chat.workspace_id, event.mrUrl)) this.bus.emit({ type: 'tasks.changed' })
+    }
     if (event.type === 'status') {
       const status = this.statusOf(chat.workspace_id)
       if (this.last.get(chat.workspace_id) !== status) {

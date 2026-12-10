@@ -22,6 +22,8 @@ export const ChatEvent = z.discriminatedUnion('type', [
     toolUseId: z.string(),
     isError: z.boolean(),
     summary: z.string(),
+    /** A merge/pull request link found in the full output (the summary is cut short). */
+    mrUrl: z.string().optional(),
   }),
   z.object({
     type: z.literal('approval.requested'),

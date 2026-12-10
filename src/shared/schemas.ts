@@ -228,6 +228,8 @@ export const Workspace = z.object({
       accountLabel: z.string().nullable().default(null),
     })
     .nullable(),
+  /** The merge/pull request for this branch, when there is one. */
+  mrUrl: nullableText.default(null),
   createdAt: isoDate,
   archivedAt: nullableText,
 })

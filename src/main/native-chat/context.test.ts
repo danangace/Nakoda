@@ -20,6 +20,7 @@ const ws: Workspace = {
   status: 'idle',
   lifecycle: null,
   lifecycleSource: null,
+  mrUrl: null,
   agent: null,
   createdAt: 't',
   archivedAt: null,
