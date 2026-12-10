@@ -123,7 +123,6 @@ export function ModelSettings() {
   const offered = catalog?.models ?? []
   // Models switched on earlier that this account no longer lists: shown so you can turn them off.
   const missing = claude.list.filter((m) => !offered.some((o) => o.value === m))
-  const account = accounts.find((a) => a.id === accountId)
 
   return (
     <Card
@@ -139,33 +138,29 @@ export function ModelSettings() {
         The list comes from your {name} account. Switch on the models you want in the chat's model picker; ★ is the default for new
         chats.
       </p>
-      <Select
-        aria-label="Agent"
-        className="w-40"
-        value={agent}
-        onValueChange={(v) => setAgent(v as AgentId)}
-        options={(['claude', 'codex'] as const).map((id) => ({ value: id, label: agentLabel(id) }))}
-      />
-      {accounts.length === 0 ? (
-        <Notice tone="info">Attach a {name} account in Settings → Accounts to see its models.</Notice>
-      ) : (
-        <div className="flex items-center gap-2">
-          {accounts.length > 1 && (
-            <Select
-              aria-label="Account"
-              className="w-64"
-              value={accountId}
-              onValueChange={setAccountId}
-              options={accounts.map((a) => ({ value: a.id, label: `${accountName(a.label, a.configDir)}${a.isDefault ? ' ★' : ''}` }))}
-            />
-          )}
-          {accounts.length === 1 && account && <span className="text-sm text-foreground/80">{accountName(account.label, account.configDir)}</span>}
-          <span className="ml-auto text-xs text-muted-foreground">{catalog && !loading && `Updated ${timeAgo(catalog.fetchedAt, Date.now())}`}</span>
-          <Button variant="ghost" disabled={loading || !accountId} onClick={() => loadModels(accountId, true)} title={`Ask ${name} again`}>
-            {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Refresh
-          </Button>
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          aria-label="Agent"
+          className="w-40"
+          value={agent}
+          onValueChange={(v) => setAgent(v as AgentId)}
+          options={(['claude', 'codex'] as const).map((id) => ({ value: id, label: agentLabel(id) }))}
+        />
+        <Select
+          aria-label="Account"
+          className="w-64"
+          value={accountId}
+          disabled={accounts.length === 0}
+          placeholder={`No ${name} account`}
+          onValueChange={setAccountId}
+          options={accounts.map((a) => ({ value: a.id, label: `${accountName(a.label, a.configDir)}${a.isDefault ? ' ★' : ''}` }))}
+        />
+        <span className="ml-auto text-xs text-muted-foreground">{catalog && !loading && `Updated ${timeAgo(catalog.fetchedAt, Date.now())}`}</span>
+        <Button variant="ghost" disabled={loading || !accountId} onClick={() => loadModels(accountId, true)} title={`Ask ${name} again`}>
+          {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Refresh
+        </Button>
+      </div>
+      {accounts.length === 0 && <Notice tone="info">Attach a {name} account in Settings → Accounts to see its models.</Notice>}
       {loading && !catalog && <p className="text-sm text-muted-foreground">Asking {name} which models this account can use…</p>}
       <ul className="space-y-1.5">
         {offered.map((m) => (
