@@ -20,6 +20,38 @@ async function chooseTicketAction(page: Page, scope: Locator, item: 'helix-chang
   await page.getByTestId(item).click()
 }
 
+test('Docs shows short note and folder names and copies absolute paths', async ({ page }) => {
+  await page.goto(`/docs/README.md?token=${TOKEN}`)
+  await expect(page.getByRole('heading', { name: 'Smoke vault' })).toBeVisible()
+  const doc = await page.evaluate(async () => (await fetch('/api/docs/file?path=README.md')).json() as Promise<{ fullPath: string }>)
+  await expect(page.getByRole('link', { name: 'README.md' })).toHaveAttribute('href', `obsidian://open?path=${encodeURIComponent(doc.fullPath)}`)
+  await expect(page.getByText(doc.fullPath, { exact: true })).toHaveCount(0)
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.getByRole('button', { name: 'Copy path', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(doc.fullPath)
+  await page.locator('main').getByRole('button', { name: 'Copy folder', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(doc.fullPath.slice(0, -'/README.md'.length))
+  await page.route('**/api/docs/open-folder?*', (route) => route.fulfill({ json: { ok: true } }))
+  const openFolder = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/api/docs/open-folder?path=README.md'))
+  await page.getByRole('button', { name: 'vault', exact: true }).click()
+  await openFolder
+})
+
+test('Docs downloads the original Markdown with its filename and frontmatter', async ({ page }) => {
+  const path = 'spec/Breakdown T2-3252.md'
+  await page.goto(`/docs/spec/Breakdown%20T2-3252.md?token=${TOKEN}`)
+  await expect(page.getByRole('heading', { name: 'Breakdown T2-3252' })).toBeVisible()
+  const doc = await page.evaluate(async (note) => {
+    const response = await fetch(`/api/docs/file?path=${encodeURIComponent(note)}`)
+    return response.json() as Promise<{ fullPath: string }>
+  }, path)
+  const started = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Download Markdown' }).click()
+  const download = await started
+  expect(download.suggestedFilename()).toBe('Breakdown T2-3252.md')
+  expect(readFileSync(await download.path())).toEqual(readFileSync(doc.fullPath))
+})
+
 test('start, accounts, docs, workspace and chat (AC-B1 smoke)', async ({ page }) => {
   // Start: the link from `nakoda start` carries the token; it becomes a cookie and leaves the URL.
   await page.goto(`/?token=${TOKEN}`)

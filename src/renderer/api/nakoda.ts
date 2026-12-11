@@ -115,6 +115,7 @@ export const api = {
   docsRoot: () => request('GET', API.docsRoot, z.object({ root: z.string() })),
   docsTree: (all = false) => request('GET', all ? `${API.docsTree}?all=1` : API.docsTree, z.array(DocNode)),
   docsFile: (path: string) => request('GET', `${API.docsFile}?path=${encodeURIComponent(path)}`, DocFile),
+  openDocsFolder: (path: string) => request('POST', `${API.docsOpenFolder}?path=${encodeURIComponent(path)}`, Ok),
   listWorkflows: () => request('GET', '/api/workflows', z.array(Workflow)),
   createWorkflow: (input: WorkflowInput) => request('POST', '/api/workflows', Workflow, input),
   updateWorkflow: (id: string, input: WorkflowInput) => request('PUT', `/api/workflows/${id}`, Workflow, input),

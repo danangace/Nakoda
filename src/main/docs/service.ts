@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { extname, resolve, sep } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import type { DocNodeT } from '../../shared/schemas'
@@ -57,20 +57,34 @@ export class DocsService {
     return full
   }
 
-  read(rel: string): DocFile {
+  source(rel: string) {
     if (!rel.endsWith('.md')) throw new UserError('not_markdown', 'Only markdown notes can be opened')
-    const full = this.safePath(rel)
-    let raw: string
+    const fullPath = this.safePath(rel)
+    let realFile: string
     try {
-      raw = readFileSync(full, 'utf8')
+      realFile = realpathSync(fullPath)
     } catch {
       throw new UserError('doc_not_found', `Note not found: ${rel}`, 404)
     }
-    const { frontmatter, body } = splitFrontmatter(raw)
+    const root = realpathSync(this.root())
+    if (!realFile.startsWith(root.endsWith(sep) ? root : root + sep)) {
+      throw new UserError('outside_docs_root', 'Path is outside the docs root')
+    }
+    try {
+      if (statSync(realFile).isFile()) return { fullPath, content: readFileSync(realFile) }
+    } catch {
+      // The note may have been moved or removed since it was found.
+    }
+    throw new UserError('doc_not_found', `Note not found: ${rel}`, 404)
+  }
+
+  read(rel: string): DocFile {
+    const { fullPath, content } = this.source(rel)
+    const { frontmatter, body } = splitFrontmatter(content.toString('utf8'))
     const files = this.files()
     const links: Record<string, string | null> = {}
     for (const target of wikiTargets(body)) links[target] = resolveLink(files, target, rel)
-    return { path: rel, fullPath: full, frontmatter, body, links }
+    return { path: rel, fullPath, frontmatter, body, links }
   }
 
   asset(rel: string): { full: string; type: string } {

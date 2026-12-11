@@ -10,6 +10,8 @@ export const API = {
   docsTree: '/api/docs/tree',
   docsRoot: '/api/docs/root',
   docsFile: '/api/docs/file',
+  docsDownload: '/api/docs/download',
+  docsOpenFolder: '/api/docs/open-folder',
   docsAsset: '/api/docs/asset',
   docsResolve: '/api/docs/resolve',
   workspaces: '/api/workspaces',

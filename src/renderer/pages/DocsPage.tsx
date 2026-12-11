@@ -1,7 +1,9 @@
-import { Check, Copy } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { Check, Copy, Download } from 'lucide-react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { API } from '../../shared/api'
 import { type DocFile, api } from '../api/nakoda'
 import { Markdown } from '../components/docs-browser/Markdown'
+import { buttonVariants } from '../components/ui/button'
 import { Notice } from '../components/ui/Field'
 import { errorText } from '../lib/errors'
 import { wikiToMarkdown } from '../lib/wiki'
@@ -22,8 +24,7 @@ function Frontmatter({ data }: { data: Record<string, unknown> }) {
   )
 }
 
-/** One path with a copy button, for pasting into notes or a terminal. */
-function PathLine({ label, value }: { label: string; value: string }) {
+function PathLine({ label, value, children }: { label: string; value: string; children: ReactNode }) {
   const [copied, setCopied] = useState(false)
   const copy = () => {
     void navigator.clipboard.writeText(value).then(() => {
@@ -34,7 +35,7 @@ function PathLine({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
       <span className="shrink-0">{label}</span>
-      <span className="min-w-0 break-all font-mono text-foreground/80 select-text">{value}</span>
+      {children}
       <button
         type="button"
         aria-label={`Copy ${label.toLowerCase()}`}
@@ -44,6 +45,39 @@ function PathLine({ label, value }: { label: string; value: string }) {
       >
         {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
       </button>
+    </div>
+  )
+}
+
+const PATH_LINK = 'min-w-0 truncate text-left text-primary underline-offset-2 hover:underline focus-visible:underline'
+
+function DocLocations({ doc }: { doc: DocFile }) {
+  const [error, setError] = useState<string | null>(null)
+  const separator = doc.fullPath.startsWith('/') ? '/' : '\\'
+  const separatorIndex = doc.fullPath.lastIndexOf(separator)
+  const folder = doc.fullPath.slice(0, separatorIndex)
+  const folderPath = !folder || /^[a-z]:$/i.test(folder) ? folder + separator : folder
+  const folderName = folder.split(separator).at(-1) || folderPath
+  const fileName = doc.path.split('/').at(-1) ?? doc.path
+
+  const openFolder = () => {
+    setError(null)
+    void api.openDocsFolder(doc.path).catch((cause: unknown) => setError(errorText(cause)))
+  }
+
+  return (
+    <div className="mb-3 space-y-0.5">
+      <PathLine label="Path" value={doc.fullPath}>
+        <a className={PATH_LINK} href={`obsidian://open?path=${encodeURIComponent(doc.fullPath)}`} title="Open note in Obsidian">
+          {fileName}
+        </a>
+      </PathLine>
+      <PathLine label="Folder" value={folderPath}>
+        <button type="button" className={PATH_LINK} onClick={openFolder} title="Open in file manager">
+          {folderName}
+        </button>
+      </PathLine>
+      {error && <Notice tone="error">{error}</Notice>}
     </div>
   )
 }
@@ -81,9 +115,18 @@ export function DocsPage({ path }: { path: string }) {
           {!path && !error && <p className="text-sm text-muted-foreground">Pick a note in the sidebar. Docs are read-only here; edit them in Obsidian.</p>}
           {doc && (
             <>
-              <div className="mb-3 space-y-0.5">
-                <PathLine label="Path" value={doc.fullPath} />
-                <PathLine label="Folder" value={doc.fullPath.replace(/\/[^/]*$/, '')} />
+              <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                <div className="min-w-0">
+                  <DocLocations key={doc.fullPath} doc={doc} />
+                </div>
+                <a
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                  href={`${API.docsDownload}?path=${encodeURIComponent(doc.path)}`}
+                  download
+                >
+                  <Download className="size-4" />
+                  Download Markdown
+                </a>
               </div>
               <Frontmatter data={doc.frontmatter} />
               <Markdown source={wikiToMarkdown(doc.body, doc.links)} onOpenDoc={open} />
