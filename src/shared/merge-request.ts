@@ -1,3 +1,8 @@
+import { z } from 'zod/v4'
+
+export const MergeRequestStatus = z.enum(['open', 'merged', 'closed', 'unavailable'])
+export type MergeRequestStatus = z.infer<typeof MergeRequestStatus>
+
 /** A GitLab merge request or GitHub pull request URL, e.g. `https://gitlab.com/g/p/-/merge_requests/12` or `https://github.com/o/r/pull/3`. */
 const MR_URL = /https?:\/\/[^\s<>"')\]]+?(?:\/-\/merge_requests\/\d+|\/merge_requests\/\d+|\/pull\/\d+)/g
 

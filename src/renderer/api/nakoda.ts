@@ -1,5 +1,6 @@
 import { z } from 'zod/v4'
 import { API } from '../../shared/api'
+import { MergeRequestStatus } from '../../shared/merge-request'
 import {
   Account,
   ModelCatalog,
@@ -124,6 +125,8 @@ export const api = {
   setWorkspaceLifecycle: (id: string, lifecycle: Lifecycle) =>
     request('PUT', `${API.workspaces}/${id}/lifecycle`, Workspace, { lifecycle }),
   setWorkspaceMr: (id: string, url: string | null) => request('PUT', `${API.workspaces}/${id}/mr`, Workspace, { url }),
+  getWorkspaceMr: (id: string) =>
+    request('GET', `${API.workspaces}/${id}/mr`, z.object({ url: z.string().nullable(), status: MergeRequestStatus })),
   archiveWorkspace: (id: string, options: { deleteBranch: boolean; force: boolean }) =>
     request('POST', `${API.workspaces}/${id}/archive`, Ok, options),
   setupLog: (id: string) => request('GET', `${API.workspaces}/${id}/setup-log`, z.object({ log: z.string() })),

@@ -4,6 +4,7 @@ import type { Db } from '../sqlite/db'
 import { archiveWorkspace } from './archive'
 import { UserError } from '../errors'
 import { parseMergeRequestUrl } from '../../shared/merge-request'
+import { getMergeRequestStatus } from './merge-request'
 import { type StatusLookup, createWorkspace, getWorkspace, listWorkspaces, setLifecycle, setMergeRequestUrl, updateWorkspace } from './service'
 import type { SetupRunner } from './setup-runner'
 
@@ -18,6 +19,11 @@ export function registerWorkspaceRoutes(app: Hono, db: Db, hooks: WorkspaceHooks
   })
   app.patch(`${API.workspaces}/:id`, async (c) => c.json(updateWorkspace(db, c.req.param('id'), await c.req.json(), hooks.status)))
   app.put(`${API.workspaces}/:id/lifecycle`, async (c) => c.json(setLifecycle(db, c.req.param('id'), await c.req.json(), hooks.status)))
+  app.get(`${API.workspaces}/:id/mr`, async (c) => {
+    const { mrUrl } = getWorkspace(db, c.req.param('id'))
+    c.header('Cache-Control', 'no-store')
+    return c.json({ url: mrUrl, status: await getMergeRequestStatus(mrUrl) })
+  })
   app.put(`${API.workspaces}/:id/mr`, async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { url?: string | null }
     const raw = body.url?.trim()

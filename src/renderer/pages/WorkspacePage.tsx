@@ -1,6 +1,7 @@
 import { Check, ChevronRight, Copy, ExternalLink, FileText, ListChecks, PanelRight, Pencil } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { resolveDocPath } from '../../shared/doc-paths'
+import type { MergeRequestStatus } from '../../shared/merge-request'
 import { type DocNodeT, LIFECYCLES, LIFECYCLE_LABEL, type Lifecycle, type Settings, type Workflow, type Workspace, isFinished } from '../../shared/schemas'
 import type { Task } from '../../shared/tasks'
 import { useRouter } from '../store/router'
@@ -284,10 +285,65 @@ function SetupLog({ workspace }: { workspace: Workspace }) {
   )
 }
 
-/**
- * One block of the right panel. With an `id` it folds, and remembers whether you left it open
- * (per browser); `summary` is the one line that stays visible while it is folded.
- */
+const MR_STATUS_LABEL = {
+  open: 'Open',
+  merged: 'Merged',
+  closed: 'Closed',
+  unavailable: 'Status unavailable',
+}
+
+const MR_STATUS_STYLE = {
+  open: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  merged: 'bg-violet-500/10 text-violet-700 dark:text-violet-300',
+  closed: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
+  unavailable: 'bg-secondary text-muted-foreground',
+}
+
+function MergeRequestSection({ workspace, onChange }: { workspace: Workspace; onChange: (ws: Workspace) => void }) {
+  const { id, mrUrl } = workspace
+  const [status, setStatus] = useState<MergeRequestStatus | null>(null)
+
+  useEffect(() => {
+    if (!mrUrl) return
+    let stopped = false
+    let nextCheck: ReturnType<typeof setTimeout>
+    async function check() {
+      try {
+        const result = await api.getWorkspaceMr(id)
+        if (!stopped && result.url === mrUrl) setStatus(result.status)
+      } catch {
+        if (!stopped) setStatus('unavailable')
+      } finally {
+        if (!stopped) nextCheck = setTimeout(check, 60_000)
+      }
+    }
+    void check()
+    return () => {
+      stopped = true
+      clearTimeout(nextCheck)
+    }
+  }, [id, mrUrl])
+
+  return (
+    <DetailsSection
+      id="mr"
+      title="Merge request"
+      summary={mrUrl ? mrShort(mrUrl) : undefined}
+      action={mrUrl && (
+        <span
+          role="status"
+          title={status === 'unavailable' ? 'Status requires access through GitLab CLI (glab) or GitHub CLI (gh).' : undefined}
+          className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-medium', MR_STATUS_STYLE[status ?? 'unavailable'])}
+        >
+          {status ? MR_STATUS_LABEL[status] : 'Checking…'}
+        </span>
+      )}
+    >
+      <MergeRequestDetails workspace={workspace} onChange={onChange} />
+    </DetailsSection>
+  )
+}
+
 /** The merge/pull request of this branch: filled in when an agent creates one, or paste it yourself. */
 function MergeRequestDetails({ workspace, onChange }: { workspace: Workspace; onChange: (ws: Workspace) => void }) {
   const [editing, setEditing] = useState(false)
@@ -352,6 +408,7 @@ function mrLabel(url: string): string {
   return `${url.includes('/pull/') ? 'Pull' : 'Merge'} request ${mrShort(url)}`
 }
 
+/** With an ID, the section remembers whether it was open and shows its summary when folded. */
 function DetailsSection({
   title,
   action,
@@ -474,9 +531,7 @@ function DetailsPanel({ workspace, onEdit, onChange }: { workspace: Workspace; o
       >
         <TicketDetails workspace={workspace} />
       </DetailsSection>
-      <DetailsSection id="mr" title="Merge request" summary={workspace.mrUrl ? mrShort(workspace.mrUrl) : undefined}>
-        <MergeRequestDetails key={workspace.mrUrl ?? ''} workspace={workspace} onChange={onChange} />
-      </DetailsSection>
+      <MergeRequestSection key={JSON.stringify([workspace.id, workspace.mrUrl])} workspace={workspace} onChange={onChange} />
       <DetailsSection id="docs" title="Docs">
         <DocLocations workspace={workspace} onEdit={onEdit} />
       </DetailsSection>
