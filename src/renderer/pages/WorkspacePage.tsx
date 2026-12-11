@@ -1,6 +1,7 @@
 import { Check, ChevronRight, Copy, ExternalLink, FileText, ListChecks, PanelRight, Pencil } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { resolveDocPath } from '../../shared/doc-paths'
+import { type GitProvider, GIT_PROVIDERS, providerForOrigin } from '../../shared/git-providers'
 import type { MergeRequestStatus } from '../../shared/merge-request'
 import { type DocNodeT, LIFECYCLES, LIFECYCLE_LABEL, type Lifecycle, type Settings, type Workflow, type Workspace, isFinished } from '../../shared/schemas'
 import type { Task } from '../../shared/tasks'
@@ -301,6 +302,8 @@ const MR_STATUS_STYLE = {
 
 function MergeRequestSection({ workspace, onChange }: { workspace: Workspace; onChange: (ws: Workspace) => void }) {
   const { id, mrUrl } = workspace
+  const provider = mrUrl && URL.canParse(mrUrl) ? providerForOrigin(new URL(mrUrl).origin) : undefined
+  const navigate = useRouter((state) => state.navigate)
   const [status, setStatus] = useState<MergeRequestStatus | null>(null)
 
   useEffect(() => {
@@ -328,11 +331,11 @@ function MergeRequestSection({ workspace, onChange }: { workspace: Workspace; on
     <DetailsSection
       id="mr"
       title="Merge request"
-      summary={mrUrl ? mrShort(mrUrl) : undefined}
+      summary={mrUrl ? [provider && GIT_PROVIDERS[provider].label, mrShort(mrUrl)].filter(Boolean).join(' · ') : undefined}
       action={mrUrl && (
         <span
           role="status"
-          title={status === 'unavailable' ? 'Check provider access. GitLab.com supports GITLAB_TOKEN or glab. GitHub uses gh.' : undefined}
+          title={status === 'unavailable' ? 'Check access to the merge request provider.' : undefined}
           className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-medium', MR_STATUS_STYLE[status ?? 'unavailable'])}
         >
           {status ? MR_STATUS_LABEL[status] : 'Checking…'}
@@ -340,6 +343,15 @@ function MergeRequestSection({ workspace, onChange }: { workspace: Workspace; on
       )}
     >
       <MergeRequestDetails workspace={workspace} onChange={onChange} />
+      {status === 'unavailable' && provider && (
+        <button
+          type="button"
+          onClick={() => navigate({ name: 'settings', section: 'git-providers' })}
+          className="text-xs text-primary hover:underline"
+        >
+          {GIT_PROVIDERS[provider].label} settings
+        </button>
+      )}
     </DetailsSection>
   )
 }
@@ -400,12 +412,14 @@ function MergeRequestDetails({ workspace, onChange }: { workspace: Workspace; on
 function mrShort(url: string): string {
   const m = /\/merge_requests\/(\d+)/.exec(url)
   if (m) return `!${m[1]}`
-  const pr = /\/pull\/(\d+)/.exec(url)
+  const pr = /\/(?:pull|pull-requests)\/(\d+)/.exec(url)
   return pr ? `#${pr[1]}` : url
 }
 
 function mrLabel(url: string): string {
-  return `${url.includes('/pull/') ? 'Pull' : 'Merge'} request ${mrShort(url)}`
+  const provider = URL.canParse(url) ? providerForOrigin(new URL(url).origin) : undefined
+  const request = `${url.includes('/merge_requests/') ? 'Merge' : 'Pull'} request ${mrShort(url)}`
+  return provider ? `${GIT_PROVIDERS[provider].label} · ${request}` : request
 }
 
 /** With an ID, the section remembers whether it was open and shows its summary when folded. */
@@ -535,16 +549,7 @@ function DetailsPanel({ workspace, onEdit, onChange }: { workspace: Workspace; o
       <DetailsSection id="docs" title="Docs">
         <DocLocations workspace={workspace} onEdit={onEdit} />
       </DetailsSection>
-      <DetailsSection id="git" title="Git" summary={workspace.branch}>
-        <div className="space-y-1">
-          <div className="text-xs text-muted-foreground">Branch · from {workspace.base}</div>
-          <CopyLine value={workspace.branch} />
-        </div>
-        <div className="space-y-1">
-          <div className="text-xs text-muted-foreground">Folder</div>
-          <CopyLine value={workspace.worktreePath} />
-        </div>
-      </DetailsSection>
+      <GitDetails key={JSON.stringify([workspace.id, workspace.base, workspace.archivedAt])} workspace={workspace} />
       {workspace.setupStatus !== 'skipped' && workspace.setupStatus !== 'done' && (
         <DetailsSection id="setup" title="Setup" summary={workspace.setupStatus}>
           <SetupLog workspace={workspace} />
@@ -556,6 +561,41 @@ function DetailsPanel({ workspace, onEdit, onChange }: { workspace: Workspace; o
         </DetailsSection>
       )}
     </aside>
+  )
+}
+
+function GitDetails({ workspace }: { workspace: Workspace }) {
+  const [remote, setRemote] = useState<{ provider: GitProvider; remote: string } | null>(null)
+  const { id } = workspace
+  useEffect(() => {
+    let active = true
+    api.getWorkspaceGitProvider(id).then(
+      (result) => { if (active) setRemote(result) },
+      () => { if (active) setRemote(null) },
+    )
+    return () => { active = false }
+  }, [id])
+
+  return (
+    <DetailsSection
+      id="git"
+      title="Git"
+      summary={workspace.branch}
+      action={remote && (
+        <span title={`Git remote: ${remote.remote}`} className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium">
+          {GIT_PROVIDERS[remote.provider].label}
+        </span>
+      )}
+    >
+      <div className="space-y-1">
+        <div className="text-xs text-muted-foreground">Branch · from {workspace.base}</div>
+        <CopyLine value={workspace.branch} />
+      </div>
+      <div className="space-y-1">
+        <div className="text-xs text-muted-foreground">Folder</div>
+        <CopyLine value={workspace.worktreePath} />
+      </div>
+    </DetailsSection>
   )
 }
 

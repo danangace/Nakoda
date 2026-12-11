@@ -3,6 +3,7 @@ import { AccountSettings } from '../components/settings/AccountSettings'
 import { ConnectorSettings } from '../components/settings/ConnectorSettings'
 import { DocsSettings } from '../components/settings/DocsSettings'
 import { GeneralSettings } from '../components/settings/GeneralSettings'
+import { GitProviderSettings } from '../components/settings/GitProviderSettings'
 import { ModelSettings } from '../components/settings/ModelSettings'
 import { TaskSettings } from '../components/settings/TaskSettings'
 import { WorkflowSettings } from '../components/workflows/WorkflowSettings'
@@ -16,6 +17,7 @@ const RENDER: Record<SettingsSectionId, () => ReactNode> = {
   tasks: () => <TaskSettings />,
   docs: () => <DocsSettings />,
   connectors: () => <ConnectorSettings />,
+  'git-providers': () => <GitProviderSettings />,
 }
 
 /** Renders the selected section; the section list lives in SettingsSidebar. */

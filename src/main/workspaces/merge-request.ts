@@ -1,39 +1,58 @@
 import { parseMergeRequestUrl, type MergeRequestStatus } from '../../shared/merge-request'
+import { type GitProvider, providerForOrigin } from '../../shared/git-providers'
 import { execFileAsync } from '../paths'
+import { type GitCredential, gitLabEnvironmentToken, gitProviderRequest } from '../git-providers'
 
 function normalizeState(state: unknown): MergeRequestStatus {
   if (typeof state !== 'string') return 'unavailable'
   const value = state.toLowerCase()
   if (value === 'open' || value === 'opened') return 'open'
-  if (value === 'merged' || value === 'closed') return value
+  if (value === 'merged') return 'merged'
+  if (value === 'closed' || value === 'declined' || value === 'superseded') return 'closed'
   return 'unavailable'
 }
 
-async function gitLabStatus(project: string, iid: string, token: string): Promise<MergeRequestStatus> {
-  const projectId = encodeURIComponent(decodeURIComponent(project))
-  const response = await fetch(`https://gitlab.com/api/v4/projects/${projectId}/merge_requests/${iid}`, {
-    headers: { 'PRIVATE-TOKEN': token, Accept: 'application/json' },
-    redirect: 'error',
-    signal: AbortSignal.timeout(10_000),
-  })
+async function requestStatus(provider: GitProvider, path: string, credential: GitCredential): Promise<MergeRequestStatus> {
+  const response = await gitProviderRequest(provider, path, credential)
   if (!response.ok) return 'unavailable'
-  return normalizeState((await response.json())?.state)
+  const body = await response.json()
+  return provider === 'github' && body?.merged === true ? 'merged' : normalizeState(body?.state)
 }
 
-export async function getMergeRequestStatus(link: string | null): Promise<MergeRequestStatus> {
+export async function getMergeRequestStatus(
+  link: string | null,
+  savedCredential?: (provider: GitProvider) => GitCredential | undefined,
+): Promise<MergeRequestStatus> {
   if (!link || !parseMergeRequestUrl(link)) return 'unavailable'
 
   try {
     const url = new URL(link)
     if (url.protocol !== 'https:' || url.username || url.password) return 'unavailable'
 
+    const provider = providerForOrigin(url.origin)
+    if (provider === 'bitbucket') {
+      const [, repo, number] = /^\/([^/]+\/[^/]+)\/pull-requests\/(\d+)$/.exec(url.pathname) ?? []
+      const credential = savedCredential?.(provider)
+      if (!repo || !number || !credential?.email) return 'unavailable'
+      return await requestStatus(provider, `repositories/${repo}/pullrequests/${number}`, credential)
+    }
+
     const [, project, iid] = /^\/(.+?)(?:\/-)?\/merge_requests\/(\d+)$/.exec(url.pathname) ?? []
     const isGitLab = Boolean(project && iid)
-    if (!isGitLab && !/^\/[^/]+\/[^/]+\/pull\/\d+$/.test(url.pathname)) return 'unavailable'
+    const [, repo, number] = /^\/([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(url.pathname) ?? []
+    if (!isGitLab && (!repo || !number)) return 'unavailable'
 
-    const token = process.env.GITLAB_TOKEN?.trim() || process.env.GITLAB_PERSONAL_ACCESS_TOKEN?.trim()
-    if (project && iid && token && url.origin === 'https://gitlab.com') {
-      return await gitLabStatus(project, iid, token)
+    if (provider === 'gitlab' && project && iid) {
+      const credential = savedCredential?.(provider)
+      const token = credential?.token ?? gitLabEnvironmentToken()
+      if (token) {
+        const projectId = encodeURIComponent(decodeURIComponent(project))
+        return await requestStatus(provider, `projects/${projectId}/merge_requests/${iid}`, { token })
+      }
+    }
+    if (provider === 'github' && repo && number) {
+      const credential = savedCredential?.(provider)
+      if (credential) return await requestStatus(provider, `repos/${repo}/pulls/${number}`, credential)
     }
 
     const env: NodeJS.ProcessEnv = { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' }

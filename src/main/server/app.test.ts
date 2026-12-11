@@ -1,7 +1,8 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { API } from '../../shared/api'
 import type { AppEvent } from '../../shared/events'
 import { EventBus } from '../events/bus'
 import { openDb } from '../sqlite/db'
@@ -31,6 +32,56 @@ describe('createApp', () => {
     const auth = { [TOKEN_HEADER]: token }
     expect((await app.request('/api/health', { headers: { ...host, origin: 'https://evil.example' } })).status).toBe(403)
     expect((await app.request('/api/health', { headers: { host: 'evil.example:4317', ...auth } })).status).toBe(403)
+  })
+
+  it('uses the PAT saved in Settings for MR lookups and keeps it out of the API response', async () => {
+    const secretsDir = mkdtempSync(join(tmpdir(), 'nakoda-gitlab-'))
+    const db = openDb(':memory:')
+    try {
+      vi.stubEnv('GITLAB_TOKEN', undefined)
+      vi.stubEnv('GITLAB_PERSONAL_ACCESS_TOKEN', undefined)
+      const request = vi.fn()
+        .mockResolvedValueOnce(Response.json({ id: 1 }))
+        .mockResolvedValueOnce(new Response(null, { status: 401 }))
+        .mockResolvedValueOnce(Response.json({ state: 'merged' }))
+      vi.stubGlobal('fetch', request)
+      db.exec(`
+        INSERT INTO repos (id, name, path, feature_base, created_at) VALUES ('r1', 'Repo', '/repo', 'main', 'now');
+        INSERT INTO workspaces (id, repo_id, kind, name, branch, base, worktree_path, created_at, mr_url)
+        VALUES ('w1', 'r1', 'feature', 'Work', 'work', 'main', '/work', 'now', 'https://gitlab.com/group/project/-/merge_requests/12');
+      `)
+      const app = create({ security, db, connectors: { secretsDir } })
+      const headers = { ...host, [TOKEN_HEADER]: token, 'content-type': 'application/json' }
+      const gitlab = `${API.gitProviderSettings}/gitlab`
+      const bitbucket = `${API.gitProviderSettings}/bitbucket`
+      expect((await app.request(gitlab, { headers: host })).status).toBe(401)
+      expect(await (await app.request(gitlab, { headers })).json()).toEqual({ source: null })
+
+      const save = (value: string) => app.request(gitlab, { method: 'PUT', headers, body: JSON.stringify({ token: value }) })
+      expect(await (await save('saved-pat')).json()).toEqual({ source: 'saved' })
+      expect((await save('rejected-pat')).status).toBe(400)
+      expect(statSync(join(secretsDir, 'secrets.json')).mode & 0o777).toBe(0o600)
+
+      const restarted = create({ security, db, connectors: { secretsDir } })
+      expect(await (await restarted.request(gitlab, { headers })).json()).toEqual({ source: 'saved' })
+      const status = await restarted.request(`${API.workspaces}/w1/mr`, { headers })
+      expect(await status.json()).toEqual({ url: 'https://gitlab.com/group/project/-/merge_requests/12', status: 'merged' })
+      expect(request).toHaveBeenLastCalledWith(
+        'https://gitlab.com/api/v4/projects/group%2Fproject/merge_requests/12',
+        expect.objectContaining({ headers: expect.objectContaining({ 'PRIVATE-TOKEN': 'saved-pat' }) }),
+      )
+      const savedBitbucket = await restarted.request(bitbucket, {
+        method: 'PUT', headers, body: JSON.stringify({ token: 'bb-token', email: 'owner@example.com' }),
+      })
+      expect(await savedBitbucket.json()).toEqual({ source: 'saved' })
+      expect(await (await restarted.request(gitlab, { method: 'DELETE', headers })).json()).toEqual({ source: null })
+      expect(await (await restarted.request(bitbucket, { headers })).json()).toEqual({ source: 'saved' })
+    } finally {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+      db.close()
+      rmSync(secretsDir, { recursive: true, force: true })
+    }
   })
 
   it('exchanges the token for an httponly cookie that authenticates later calls', async () => {

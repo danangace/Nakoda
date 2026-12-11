@@ -3,8 +3,8 @@ import { z } from 'zod/v4'
 export const MergeRequestStatus = z.enum(['open', 'merged', 'closed', 'unavailable'])
 export type MergeRequestStatus = z.infer<typeof MergeRequestStatus>
 
-/** A GitLab merge request or GitHub pull request URL, e.g. `https://gitlab.com/g/p/-/merge_requests/12` or `https://github.com/o/r/pull/3`. */
-const MR_URL = /https?:\/\/[^\s<>"')\]]+?(?:\/-\/merge_requests\/\d+|\/merge_requests\/\d+|\/pull\/\d+)/g
+/** Matches GitLab merge requests and GitHub or Bitbucket pull requests in tool output. */
+const MR_URL = /https?:\/\/[^\s<>"')\]]+?(?:\/-\/merge_requests\/\d+|\/merge_requests\/\d+|\/pull\/\d+)|https:\/\/bitbucket\.org\/[^\s/<>"')\]]+\/[^\s/<>"')\]]+\/pull-requests\/\d+/g
 
 /** The last merge/pull request URL in a piece of text (what a create command prints at the end), or null. */
 export function findMergeRequestUrl(text: string): string | null {

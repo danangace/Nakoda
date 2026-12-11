@@ -3,6 +3,7 @@ export const API = {
   health: '/api/health',
   session: '/api/session',
   settings: '/api/settings',
+  gitProviderSettings: '/api/settings/git-providers',
   repos: '/api/repos',
   accounts: '/api/accounts',
   accountsDetect: '/api/accounts/detect',

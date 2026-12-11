@@ -1,5 +1,6 @@
 import { z } from 'zod/v4'
 import { API } from '../../shared/api'
+import { GitProvider, GitProviderSettings } from '../../shared/git-providers'
 import { MergeRequestStatus } from '../../shared/merge-request'
 import {
   Account,
@@ -120,11 +121,19 @@ export const api = {
   deleteWorkflow: (id: string) => request('DELETE', `/api/workflows/${id}`, Ok),
   listWorkspaces: () => request('GET', API.workspaces, z.array(Workspace)),
   getWorkspace: (id: string) => request('GET', `${API.workspaces}/${id}`, Workspace),
+  getWorkspaceGitProvider: (id: string) =>
+    request('GET', `${API.workspaces}/${id}/git-provider`, z.object({ provider: GitProvider, remote: z.string() }).nullable()),
   createWorkspace: (input: WorkspaceInput) => request('POST', API.workspaces, Workspace, input),
   updateWorkspace: (id: string, input: WorkspaceUpdate) => request('PATCH', `${API.workspaces}/${id}`, Workspace, input),
   setWorkspaceLifecycle: (id: string, lifecycle: Lifecycle) =>
     request('PUT', `${API.workspaces}/${id}/lifecycle`, Workspace, { lifecycle }),
   setWorkspaceMr: (id: string, url: string | null) => request('PUT', `${API.workspaces}/${id}/mr`, Workspace, { url }),
+  getGitProviderSettings: (provider: GitProvider) =>
+    request('GET', `${API.gitProviderSettings}/${provider}`, GitProviderSettings),
+  saveGitProviderToken: (provider: GitProvider, token: string, email?: string) =>
+    request('PUT', `${API.gitProviderSettings}/${provider}`, GitProviderSettings, { token, email }),
+  removeGitProviderToken: (provider: GitProvider) =>
+    request('DELETE', `${API.gitProviderSettings}/${provider}`, GitProviderSettings),
   getWorkspaceMr: (id: string) =>
     request('GET', `${API.workspaces}/${id}/mr`, z.object({ url: z.string().nullable(), status: MergeRequestStatus })),
   archiveWorkspace: (id: string, options: { deleteBranch: boolean; force: boolean }) =>

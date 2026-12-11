@@ -1,7 +1,9 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod/v4'
+import { GitProvider } from '../../shared/git-providers'
 import { nakodaHome } from '../config'
+import type { GitCredential } from '../git-providers'
 
 /**
  * Tokens live in `~/.nakoda/secrets.json` (mode 600), never in the database (that file is 644) and
@@ -10,7 +12,11 @@ import { nakodaHome } from '../config'
  */
 const Entry = z.object({ token: z.string().optional(), writeToken: z.string().optional() })
 type Entry = z.infer<typeof Entry>
-const SecretsFile = z.object({ connections: z.record(z.string(), Entry).default({}) })
+const SecretsFile = z.object({
+  connections: z.record(z.string(), Entry).default({}),
+  gitProviders: z.partialRecord(GitProvider, z.object({ token: z.string(), email: z.string().optional() })).optional(),
+  gitLabToken: z.string().optional(),
+})
 type Secrets = z.infer<typeof SecretsFile>
 
 export class SecretStore {
@@ -42,6 +48,21 @@ export class SecretStore {
 
   getToken(connectionId: string): string | null {
     return this.read().connections[connectionId]?.token ?? null
+  }
+
+  getGitCredential(provider: GitProvider): GitCredential | undefined {
+    const secrets = this.read()
+    return secrets.gitProviders?.[provider] ??
+      (provider === 'gitlab' && secrets.gitLabToken ? { token: secrets.gitLabToken } : undefined)
+  }
+
+  setGitCredential(provider: GitProvider, credential: GitCredential | undefined): void {
+    const secrets = this.read()
+    secrets.gitProviders ??= {}
+    if (credential) secrets.gitProviders[provider] = credential
+    else delete secrets.gitProviders[provider]
+    if (provider === 'gitlab') delete secrets.gitLabToken
+    this.write(secrets)
   }
 
   getWriteToken(connectionId: string): string | null {

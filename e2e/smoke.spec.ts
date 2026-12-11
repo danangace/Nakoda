@@ -327,6 +327,20 @@ test('Settings lives in the sidebar: sections, Connectors, and Back to Nakoda', 
   await expect(sections.getByRole('button', { name: 'General', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('heading', { level: 1, name: 'General', exact: true })).toBeVisible()
 
+  await sections.getByRole('button', { name: 'Git providers', exact: true }).click()
+  await expect(page).toHaveURL(/\/settings\/git-providers$/)
+  for (const name of ['GitLab', 'GitHub', 'Bitbucket']) {
+    const provider = page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) })
+    await expect(provider.getByRole('button', { name: 'Save token' })).toBeDisabled()
+  }
+  const bitbucket = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Bitbucket', exact: true }) })
+  await bitbucket.getByLabel('Atlassian account email').fill('owner@example.com')
+  await bitbucket.getByLabel('API token').fill('example-bitbucket-token')
+  await bitbucket.getByRole('button', { name: 'Save token' }).click()
+  await expect(bitbucket.getByRole('status')).toHaveText('Token saved')
+  await bitbucket.getByRole('button', { name: 'Remove token' }).click()
+  await expect(bitbucket.getByRole('status')).toHaveText('No token configured')
+
   // Connectors: empty for now.
   await sections.getByRole('button', { name: 'Connectors', exact: true }).click()
   await expect(page).toHaveURL(/\/settings\/connectors$/)

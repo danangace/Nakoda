@@ -1,9 +1,31 @@
 import { execFileAsync } from '../paths'
+import { providerForOrigin } from '../../shared/git-providers'
 
 export type GitResult = { stdout: string; stderr: string }
 export type Git = (repo: string, args: string[]) => Promise<GitResult>
 
 export const git: Git = (repo, args) => execFileAsync('git', ['-C', repo, ...args], { maxBuffer: 10 * 1024 * 1024 })
+
+export async function detectRemoteProvider(repo: string, base: string, run: Git = git) {
+  try {
+    const { stdout } = await run(repo, ['remote'])
+    const remotes = stdout.trim().split('\n').filter(Boolean)
+    // A remote-qualified base points at the target repository, including upstream in a fork.
+    const target = base.replace(/^refs\/remotes\//, '')
+    const remote = remotes.filter((name) => target.startsWith(`${name}/`)).toSorted((a, b) => b.length - a.length)[0]
+      ?? (remotes.includes('origin') ? 'origin' : remotes.length === 1 ? remotes[0] : undefined)
+    if (!remote) return null
+
+    const { stdout: value } = await run(repo, ['remote', 'get-url', '--', remote])
+    const url = value.trim()
+    const scpHost = /^(?:[^@/:]+@)?([^/:]+):[^/]/.exec(url)?.[1]
+    const host = URL.canParse(url) && url.includes('://') ? new URL(url).hostname : scpHost
+    const provider = host ? providerForOrigin(`https://${host.toLowerCase()}`) : undefined
+    return provider ? { provider, remote } : null
+  } catch {
+    return null
+  }
+}
 
 export async function refExists(run: Git, repo: string, ref: string): Promise<boolean> {
   try {

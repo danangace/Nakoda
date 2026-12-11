@@ -61,6 +61,35 @@ describe('merge request status', () => {
     expect(run).toHaveBeenCalledWith('gh', ['pr', 'view', url, '--json', 'state'], expect.any(Object))
   })
 
+  it('recognizes a merged GitHub PR even though the API reports it as closed', async () => {
+    const request = vi.fn().mockResolvedValue(Response.json({ state: 'closed', merged: true }))
+    vi.stubGlobal('fetch', request)
+    const credential = vi.fn().mockReturnValue({ token: 'github-pat' })
+    expect(await getMergeRequestStatus('https://github.com/owner/repo/pull/42', credential)).toBe('merged')
+    expect(credential).toHaveBeenCalledWith('github')
+    expect(request).toHaveBeenCalledWith(
+      'https://api.github.com/repos/owner/repo/pulls/42',
+      expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer github-pat' }), redirect: 'error' }),
+    )
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('reads a declined Bitbucket Cloud PR using the Atlassian email and token', async () => {
+    const request = vi.fn().mockResolvedValue(Response.json({ state: 'DECLINED' }))
+    vi.stubGlobal('fetch', request)
+    const credential = vi.fn().mockReturnValue({ email: 'user@example.com', token: 'bb-token' })
+    expect(await getMergeRequestStatus('https://bitbucket.org/team/repo/pull-requests/8', credential)).toBe('closed')
+    expect(credential).toHaveBeenCalledWith('bitbucket')
+    expect(request).toHaveBeenCalledWith(
+      'https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests/8',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: `Basic ${Buffer.from('user@example.com:bb-token').toString('base64')}` }),
+        redirect: 'error',
+      }),
+    )
+    expect(run).not.toHaveBeenCalled()
+  })
+
   it('reports unavailable when the provider cannot be reached', async () => {
     run.mockRejectedValue(new Error('Authentication required'))
     expect(await getMergeRequestStatus('https://gitlab.com/group/project/-/merge_requests/4')).toBe('unavailable')

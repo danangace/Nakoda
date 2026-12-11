@@ -95,9 +95,10 @@ export function createRuntimeApp(options: AppOptions): { app: Hono; chats: ChatS
     const path = new URL(c.req.url).pathname
     if (c.req.method !== 'GET' && c.res.ok && (path.startsWith('/api/tasks') || path.startsWith('/api/workspaces'))) bus.emit({ type: 'tasks.changed' })
   })
-  registerSettingsRoutes(app, db)
+  const secrets = new SecretStore(options.connectors?.secretsDir)
+  registerSettingsRoutes(app, db, secrets)
   registerAccountRoutes(app, db, new ModelCatalogs(db, options.modelListers ?? { claude: claudeAdapter.listModels, codex: codexAdapter.listModels }))
-  const connectors = new ConnectorService(db, new SecretStore(options.connectors?.secretsDir), options.connectors)
+  const connectors = new ConnectorService(db, secrets, options.connectors)
   registerConnectorRoutes(app, connectors)
   registerBreakdownRoutes(app, new BreakdownService(db, docs, connectors, options.breakdownAdapters ?? { claude: claudeAdapter, codex: codexAdapter }))
   registerWorkflowRoutes(app, db)
@@ -107,7 +108,11 @@ export function createRuntimeApp(options: AppOptions): { app: Hono; chats: ChatS
   registerEventRoutes(app, bus)
   const chats = options.chats ?? new ChatService(db, { claude: claudeAdapter, codex: codexAdapter })
   const tracker = new StatusTracker(db, bus, chats)
-  registerWorkspaceRoutes(app, db, { setup: new SetupRunner(db, bus), status: tracker.statusOf })
+  registerWorkspaceRoutes(app, db, {
+    setup: new SetupRunner(db, bus),
+    status: tracker.statusOf,
+    gitCredential: (provider) => secrets.getGitCredential(provider),
+  })
   const approvals = new ApprovalManager(db, chats)
   chats.setDecider(approvals.decide)
   chats.onStop((chatId) => approvals.cancelChat(chatId))

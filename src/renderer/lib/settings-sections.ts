@@ -6,6 +6,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'models', label: 'Models' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'docs', label: 'Docs' },
+  { id: 'git-providers', label: 'Git providers' },
   { id: 'connectors', label: 'Connectors' },
 ] as const
 
