@@ -332,7 +332,7 @@ function MergeRequestSection({ workspace, onChange }: { workspace: Workspace; on
       action={mrUrl && (
         <span
           role="status"
-          title={status === 'unavailable' ? 'Status requires access through GitLab CLI (glab) or GitHub CLI (gh).' : undefined}
+          title={status === 'unavailable' ? 'Check provider access. GitLab.com supports GITLAB_TOKEN or glab. GitHub uses gh.' : undefined}
           className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-medium', MR_STATUS_STYLE[status ?? 'unavailable'])}
         >
           {status ? MR_STATUS_LABEL[status] : 'Checking…'}

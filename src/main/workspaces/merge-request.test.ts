@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileAsync } from '../paths'
 import { getMergeRequestStatus } from './merge-request'
 
@@ -8,6 +8,38 @@ const run = vi.mocked(execFileAsync)
 describe('merge request status', () => {
   beforeEach(() => {
     run.mockReset()
+    vi.stubEnv('GITLAB_TOKEN', undefined)
+    vi.stubEnv('GITLAB_PERSONAL_ACCESS_TOKEN', undefined)
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  it('reads a GitLab.com merge request directly with the configured PAT', async () => {
+    vi.stubEnv('GITLAB_PERSONAL_ACCESS_TOKEN', 'test-pat')
+    const request = vi.fn().mockResolvedValue(Response.json({ state: 'merged' }))
+    vi.stubGlobal('fetch', request)
+
+    expect(await getMergeRequestStatus('https://gitlab.com/group/subgroup/project/-/merge_requests/12')).toBe('merged')
+    expect(request).toHaveBeenCalledWith(
+      'https://gitlab.com/api/v4/projects/group%2Fsubgroup%2Fproject/merge_requests/12',
+      expect.objectContaining({ headers: expect.objectContaining({ 'PRIVATE-TOKEN': 'test-pat' }), redirect: 'error' }),
+    )
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('keeps the GitLab.com PAT away from other hosts', async () => {
+    vi.stubEnv('GITLAB_TOKEN', 'test-pat')
+    const request = vi.fn()
+    vi.stubGlobal('fetch', request)
+    run.mockResolvedValue({ stdout: '{"state":"opened"}', stderr: '' })
+
+    expect(await getMergeRequestStatus('https://gitlab.example.com/group/project/-/merge_requests/12')).toBe('open')
+    expect(request).not.toHaveBeenCalled()
+    expect(run.mock.calls[0]?.[2]).toEqual(expect.objectContaining({
+      env: expect.not.objectContaining({ GITLAB_TOKEN: 'test-pat' }),
+    }))
   })
 
   it.each([
