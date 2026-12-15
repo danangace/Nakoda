@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Connector, HelixWrite, WriteOutcome, WritePreview } from '../../../shared/connectors'
 import { api } from '../../api/nakoda'
 import { errorText } from '../../lib/errors'
+import { statusLabel } from '../../lib/tasks-tabs'
 import { toast } from '../../store/toast'
 import { Button } from '@/components/ui/button'
 import { Field, Notice } from '../ui/Field'
@@ -11,9 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select } from '../ui/SelectInput'
 
 type Mode = 'status' | 'comment'
-type Info = { title: string; type: string; status: string; next: string[]; known: boolean }
-
-const label = (status: string) => (status ? status.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase()) : '')
+type Info = { title: string; status: string; next?: string[] | null }
 
 /**
  * Change one Helix ticket: move its status (with a note in the same step) or comment. Nothing is sent
@@ -28,29 +27,47 @@ export function HelixChangeDialog({ connector, ticketKey, onClose, onDone }: { c
   const [preview, setPreview] = useState<WritePreview | null>(null)
   const [outcome, setOutcome] = useState<WriteOutcome | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [readError, setReadError] = useState<string | null>(null)
+  const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let alive = true
+    setInfo(null)
+    setReadError(null)
+    setStatus('')
     void (async () => {
+      let ticket: Awaited<ReturnType<typeof api.connectorTicket>>
       try {
-        const ticket = await api.connectorTicket(connector.id, ticketKey)
-        const boards = await api.connectorBoards(connector.id)
-        const board = boards.find((b) => b.name === ticket.board)
-        const moves = board ? await api.helixTransitions(connector.id, board.id).catch(() => null) : null
-        if (alive) setInfo({ title: ticket.title, type: ticket.type, status: ticket.status, next: moves?.[ticket.type]?.[ticket.status] ?? [], known: moves !== null })
+        ticket = await api.connectorTicket(connector.id, ticketKey)
       } catch (e) {
-        if (alive) setError(errorText(e))
+        if (alive) setReadError(errorText(e))
+        return
       }
+      if (!alive) return
+      setInfo({ title: ticket.title, status: ticket.status })
+      let next: string[] | null = null
+      try {
+        const boardId = ticket.boardId ?? (ticket.board
+          ? (await api.connectorBoards(connector.id)).find((board) => board.name === ticket.board)?.id
+          : undefined)
+        if (boardId !== undefined && ticket.status) {
+          const moves = await api.helixTransitions(connector.id, boardId)
+          next = moves[ticket.type]?.[ticket.status]?.filter((target) => target !== ticket.status) ?? null
+        }
+      } catch {
+        // Ticket details can still be shown when the transition lookup fails.
+      }
+      if (alive) setInfo({ title: ticket.title, status: ticket.status, next })
     })()
     return () => {
       alive = false
     }
-  }, [connector.id, ticketKey])
+  }, [connector.id, revision, ticketKey])
 
   const action = (): HelixWrite =>
     mode === 'status' ? { action: 'status', key: ticketKey, status, ...(text.trim() ? { comment: text.trim() } : {}) } : { action: 'comment', key: ticketKey, content: text }
-  const ready = mode === 'status' ? status !== '' : text.trim() !== ''
+  const ready = mode === 'status' ? Boolean(info?.next?.includes(status)) : text.trim() !== ''
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
@@ -73,6 +90,7 @@ export function HelixChangeDialog({ connector, ticketKey, onClose, onDone }: { c
       const result = await api.applyHelixWrite(connector.id, action())
       setOutcome(result)
       setStage('sent')
+      if (mode === 'status') setRevision((value) => value + 1)
       if (result.ok) {
         toast.success('Helix updated', preview?.summary)
         onDone?.()
@@ -82,11 +100,20 @@ export function HelixChangeDialog({ connector, ticketKey, onClose, onDone }: { c
   return (
     <Modal title={`Update ${ticketKey} in Helix`} onClose={onClose} width="max-w-xl">
       <div className="space-y-4" data-testid="helix-change">
-        {info && (
-          <p className="text-sm text-foreground/80">
-            {info.title} <span className="text-muted-foreground">· {label(info.status)}</span>
-          </p>
-        )}
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            {info?.title && <p className="text-sm text-foreground/80">{info.title}</p>}
+            <p className="text-xs text-muted-foreground" role="status">
+              Current Helix status <strong className="ml-1 text-foreground">{info?.status ? statusLabel(info.status) : info || readError ? 'Unavailable' : 'Loading…'}</strong>
+            </p>
+          </div>
+          {stage === 'compose' && (
+            <Button variant="ghost" size="sm" disabled={busy || (!info && !readError) || Boolean(info && info.next === undefined)} onClick={() => setRevision((value) => value + 1)}>
+              Refresh status
+            </Button>
+          )}
+        </div>
+        {readError && <Notice tone="error">{readError}</Notice>}
         {error && <Notice tone="error">{error}</Notice>}
 
         {stage === 'compose' && (
@@ -98,8 +125,8 @@ export function HelixChangeDialog({ connector, ticketKey, onClose, onDone }: { c
               </TabsList>
             </Tabs>
             {mode === 'status' && (
-              <Field label="Move to" hint={info && info.next.length === 0 ? (info.known ? 'Helix has no move from this status.' : 'Could not read where this ticket may go.') : undefined}>
-                <Select aria-label="Move to" value={status} onValueChange={setStatus} options={(info?.next ?? []).map((s) => ({ value: s, label: label(s) }))} placeholder={info ? 'Choose a status…' : 'Loading…'} disabled={!info || info.next.length === 0} />
+              <Field label="Move to" hint={info?.next === null ? 'Could not read where this ticket may go.' : info?.next?.length === 0 ? 'Helix has no move from this status.' : undefined}>
+                <Select aria-label="Move to" value={status} onValueChange={setStatus} options={(info?.next ?? []).map((s) => ({ value: s, label: statusLabel(s) }))} placeholder={info?.next?.length ? 'Choose a status…' : readError || info?.next !== undefined ? 'No statuses available' : 'Loading…'} disabled={!info?.next?.length} />
               </Field>
             )}
             <Field label={mode === 'status' ? 'Note (optional)' : 'Comment'} hint={mode === 'status' ? 'Saved with the move, as your comment on the ticket.' : 'Comments cannot be edited or deleted afterwards.'}>

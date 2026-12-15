@@ -301,6 +301,7 @@ export type HelixTicket = {
   severity: string | null
   environment: string | null
   board: string | null
+  boardId: number | null
   /** As Helix names it (`Iteration 15`). */
   iterationName: string | null
   /** Nakoda's short form (`i-15`), null when the name does not look like `Iteration N`. */
@@ -342,6 +343,8 @@ export const SECTIONS: [field: string, heading: string][] = [
 export function mapTicket(raw: unknown, url: string): HelixTicket {
   const t = asRecord(raw)
   const type = str(t.type) ?? 'task'
+  const board = asRecord(t.board)
+  const boardId = board.id ?? t.board_id
   const fields = (Array.isArray(t.fields) ? t.fields : []).map(asRecord)
   const field = (name: string) => fields.filter((f) => f.field_key === name).flatMap((f) => urlsOf(f.field_value))
   const iterationName = str(asRecord(t.milestone).name)
@@ -366,7 +369,8 @@ export function mapTicket(raw: unknown, url: string): HelixTicket {
     priority: str(t.priority),
     severity: str(t.severity),
     environment: str(t.environment),
-    board: str(asRecord(t.board).name),
+    board: str(board.name) ?? str(t.board_name),
+    boardId: typeof boardId === 'number' && Number.isInteger(boardId) ? boardId : null,
     iterationName,
     iteration: iterationShort(iterationName),
     description,

@@ -2,6 +2,7 @@ import { ChevronRight, RefreshCw } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { type Connector, type ExternalPage, type ExternalTicket, HELIX_STATUSES, HELIX_SUBTASK_STATUSES, type Iteration, statusCategory } from '../../../shared/connectors'
 import type { TaskDefaults } from '../../../shared/schemas'
+import { type BoardColumn, COLUMN_LABELS } from '../../../shared/tasks'
 import { api } from '../../api/nakoda'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errors'
@@ -23,7 +24,7 @@ const ALL = 'all'
 const PARENT_TYPES = new Set(['story', 'task', 'epic', 'tech_improvement'])
 
 /** A ticket already copied to our board: its card, and the workspace working on it (if any). */
-type OnBoard = { taskId: string; workspaceId: string | null }
+type OnBoard = { taskId: string; workspaceId: string | null; column: BoardColumn }
 
 type RowActions = {
   onBoard: Map<string, OnBoard>
@@ -33,6 +34,7 @@ type RowActions = {
 }
 
 function Row({ t, child, actions, toggle, connectorId, onChanged }: { t: ExternalTicket; child?: boolean; actions: RowActions; toggle?: ReactNode; connectorId: string; onChanged?: () => void }) {
+  const boardTask = actions.onBoard.get(t.key)
   return (
     <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5 pr-3', child ? 'pl-10' : 'pl-3')}>
       <span className="flex w-24 shrink-0 items-center gap-1 font-mono text-xs text-muted-foreground">
@@ -44,14 +46,15 @@ function Row({ t, child, actions, toggle, connectorId, onChanged }: { t: Externa
         <span className="block truncate text-xs text-muted-foreground">{[t.parent ? `in ${t.parent.key} · ${t.parent.title}` : null, child ? t.type : null, t.board, t.iteration, t.assignee].filter(Boolean).join(' · ')}</span>
       </span>
       <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium', t.kind === 'defect' ? 'bg-destructive/15 text-red-200' : 'bg-secondary text-foreground/70')}>{t.kind === 'defect' ? 'Defect' : 'Task'}</span>
-      <span className="w-28 shrink-0 truncate text-xs text-foreground/70">{statusLabel(t.status)}</span>
+      <span className="w-28 shrink-0 truncate text-xs text-foreground/70" title="Helix status">{statusLabel(t.status)}</span>
       <span className="w-16 shrink-0 truncate text-xs text-muted-foreground">{t.priority ?? ''}</span>
-      {actions.onBoard.has(t.key) ? (
+      {boardTask ? (
         <span className="w-24 shrink-0 space-y-0.5">
-          <button type="button" onClick={() => actions.onShowBoard(actions.onBoard.get(t.key)?.taskId ?? '')} className="block text-left text-xs text-success hover:underline" title="Show on the board">
+          <button type="button" onClick={() => actions.onShowBoard(boardTask.taskId)} className="block text-left text-xs text-success hover:underline" title="Show on the board">
             On board
           </button>
-          <WorkspaceLink workspaceId={actions.onBoard.get(t.key)?.workspaceId ?? null} />
+          <span className="block text-xs text-foreground/70" title="Nakoda board status">{COLUMN_LABELS[boardTask.column]}</span>
+          <WorkspaceLink workspaceId={boardTask.workspaceId} />
         </span>
       ) : (
         <Button variant="secondary" className="w-24" disabled={actions.copying === t.key} onClick={() => actions.onTransfer(t.key)}>
@@ -176,7 +179,10 @@ export function ExternalTasks() {
   }, [])
 
   const loadOnBoard = useCallback(() => {
-    api.listTasks().then((tasks) => setOnBoard(new Map(tasks.filter((t) => t.externalId).map((t) => [t.externalId as string, { taskId: t.id, workspaceId: t.workspaceId }] as const))), () => {})
+    api.listTasks().then((tasks) => setOnBoard(new Map(tasks.filter((t) => t.externalId).map((t) => [
+      t.externalId as string,
+      { taskId: t.id, workspaceId: t.workspaceId, column: t.column },
+    ] as const))), () => {})
   }, [])
   const loadWorkspaces = useWorkspaces((st) => st.load)
   useEffect(() => {
@@ -192,7 +198,7 @@ export function ExternalTasks() {
     setCopying(key)
     try {
       const task = await api.transferTicket(connectorId, key)
-      setOnBoard((cur) => new Map(cur).set(key, { taskId: task.id, workspaceId: task.workspaceId }))
+      setOnBoard((cur) => new Map(cur).set(key, { taskId: task.id, workspaceId: task.workspaceId, column: task.column }))
       toast.success(`${key} is on your board`)
     } catch (e) {
       setError(errorText(e))

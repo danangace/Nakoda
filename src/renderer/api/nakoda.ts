@@ -178,7 +178,7 @@ export const api = {
   transferTicket: (id: string, key: string) => request('POST', `/api/connectors/${id}/transfer`, Task, { key }),
   /** The few fields of a Helix ticket the change dialog needs. */
   connectorTicket: (id: string, key: string) =>
-    request('GET', `/api/connectors/${id}/tickets/${encodeURIComponent(key)}`, z.object({ key: z.string(), title: z.string(), type: z.string(), status: z.string(), board: z.string().nullable(), url: z.string() })),
+    request('GET', `/api/connectors/${id}/tickets/${encodeURIComponent(key)}`, z.object({ key: z.string(), title: z.string(), type: z.string(), status: z.string(), board: z.string().nullable(), boardId: z.number().nullable().default(null), url: z.string() })),
   breakdownSpecCheck: (path: string) => request('GET', `/api/breakdown/spec-check?path=${encodeURIComponent(path)}`, SpecCheck),
   breakdownDraft: (input: { connectorId: string; key: string; docPath: string; hint?: string; agent?: AgentId }) => request('POST', '/api/breakdown/draft', BreakdownDraft, input),
   breakdownSource: (connectorId: string, key: string) => request('GET', `/api/breakdown/source?connectorId=${encodeURIComponent(connectorId)}&key=${encodeURIComponent(key)}`, BreakdownSource.nullable()),

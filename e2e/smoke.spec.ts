@@ -686,6 +686,7 @@ test('Transfer a Helix defect and a story to the board; the defect gets the Defe
   const row = (key: string) => page.getByTestId('external-list').locator('li', { hasText: key })
   await row('T2-3672').getByRole('button', { name: 'Transfer' }).click()
   await expect(row('T2-3672').getByText('On board')).toBeVisible()
+  await expect(row('T2-3672').getByTitle('Nakoda board status')).toHaveText('Backlog')
   await row('T2-3252').getByRole('button', { name: 'Transfer' }).click()
   await expect(row('T2-3252').getByText('On board')).toBeVisible()
   // Once only: there is no Transfer button any more.
@@ -708,8 +709,8 @@ test('Transfer a Helix defect and a story to the board; the defect gets the Defe
   await expect(dialog.getByLabel('Steps to reproduce')).toHaveValue('1. Open the emailed link while logged out')
   await expect(dialog.getByLabel('Defect', { exact: true })).toHaveValue('fe-link-redirect-after-login')
   await expect(dialog.getByRole('link', { name: /Open in source/ })).toHaveAttribute('href', 'https://helix.example.test/tickets/T2-3672')
-  // What is left for a person: app, page URL and handling expectation.
-  await expect(dialog.getByText(/Missing: .*App.*URL page.*Handling expectation/)).toBeVisible()
+  await expect(dialog.getByLabel('Handling expectation')).toContainText('defect staging')
+  await expect(dialog.getByText('Missing: App, URL page')).toBeVisible()
   await page.screenshot({ path: shot('task-defect'), animations: 'disabled' })
   await page.keyboard.press('Escape')
 
@@ -739,6 +740,11 @@ test('Transfer a Helix defect and a story to the board; the defect gets the Defe
   await expect(dialog.getByLabel('Description')).toHaveValue(/## Subtasks \(3\)[\s\S]*T2-3274[\s\S]*T2-3275[\s\S]*T2-3391/)
   await expect(dialog.getByLabel('Description')).not.toHaveValue(/T2-3000/)
   await page.keyboard.press('Escape')
+
+  await defect.dragTo(page.getByRole('region', { name: 'Review' }))
+  await expect(page.getByRole('region', { name: 'Review' }).getByText('[FE] Link redirect after login')).toBeVisible()
+  await page.getByRole('tab', { name: 'External' }).click()
+  await expect(row('T2-3672').getByTitle('Nakoda board status')).toHaveText('Review')
 
   // Clean up.
   await page.locator('aside').getByRole('button', { name: 'Settings', exact: true }).click()
@@ -786,8 +792,13 @@ test('Update a Helix ticket from its card: review the exact request, then send (
   await card.getByTestId('ticket-menu').click()
   await expect(page.getByTestId('helix-breakdown')).toHaveCount(0)
   await page.keyboard.press('Escape')
+  await page.route('**/api/connectors/*/boards/4/transitions', (route) => route.fulfill({ status: 403, json: { error: 'helix_forbidden' } }), { times: 1 })
   await chooseTicketAction(page, card, 'helix-change')
   const dialog = page.getByRole('dialog', { name: 'Update T2-3672 in Helix' })
+  await expect(dialog.getByRole('status')).toHaveText('Current Helix status Ready to test')
+  await expect(dialog.getByText('Could not read where this ticket may go.')).toBeVisible()
+  await expect(dialog.getByLabel('Move to')).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Refresh status' }).click()
   // Only the moves Helix allows from here.
   await pick(page, dialog.getByLabel('Move to'), 'In testing')
   await dialog.getByLabel('Note').fill('Fixed in the branch, please retest')

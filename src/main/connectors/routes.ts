@@ -60,5 +60,8 @@ export function registerConnectorRoutes(app: Hono, service: ConnectorService): v
     return c.json(await service.transfer(c.req.param('id'), key), 201)
   })
   app.get(`${base}/:id/tickets/:key/children`, async (c) => c.json(await service.children(c.req.param('id'), c.req.param('key'))))
-  app.get(`${base}/:id/tickets/:key`, async (c) => c.json(await service.ticket(c.req.param('id'), c.req.param('key'))))
+  app.get(`${base}/:id/tickets/:key`, async (c) => {
+    c.header('Cache-Control', 'no-store')
+    return c.json(await service.ticket(c.req.param('id'), c.req.param('key')))
+  })
 }
